@@ -1,0 +1,5 @@
+{
+  "name": "BuildStock",
+  "description": "Inventory management and GST billing system for raw material wholesalers.",
+  "requestFramePermissions": []
+}
