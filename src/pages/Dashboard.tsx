@@ -59,7 +59,6 @@ export default function Dashboard() {
   const handleCreateProduct = async (name: string) => {
     setLoading(true);
     const newProduct = {
-      id: 'p' + Date.now(), // Generate ID for local mock scenarios primarily
       name,
       hsn_code: '0000',
       gst_rate: 18.0,
