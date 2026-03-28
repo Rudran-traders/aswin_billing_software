@@ -25,7 +25,7 @@ export default function Dashboard() {
 
   const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
-    defaultValues: { unit: 'nos' }
+    defaultValues: { product_id: '', unit: 'nos' }
   });
 
   const selectedProductId = watch('product_id');
@@ -67,9 +67,14 @@ export default function Dashboard() {
       current_stock: 0
     };
 
-    await supabase.from('products').insert(newProduct);
-    await fetchProducts();
-    setValue('product_id', newProduct.id);
+    const { data, error } = await supabase.from('products').insert(newProduct).select().single();
+    if (error) {
+      console.error(error);
+      alert('Error creating product: ' + error.message);
+    } else if (data) {
+      await fetchProducts();
+      setValue('product_id', data.id);
+    }
     setLoading(false);
   };
 
@@ -143,6 +148,7 @@ export default function Dashboard() {
                     {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     <option value="CREATE_NEW" className="font-bold text-primary">+ Add New Product</option>
                   </select>
+                  <Input type="hidden" {...register('product_id')} />
                   {errors.product_id && <p className="text-sm text-red-500">{errors.product_id.message}</p>}
                 </div>
 

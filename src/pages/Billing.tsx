@@ -38,6 +38,7 @@ export default function Billing() {
   const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<InvoiceForm>({
     resolver: zodResolver(invoiceSchema) as any,
     defaultValues: {
+      customer_id: '',
       items: [{ product_id: '', unit: 'nos', qty: 0, unit_price: 0 }]
     }
   });
@@ -121,7 +122,10 @@ export default function Billing() {
     };
 
     const { data, error } = await supabase.from('partners').insert(newCustomer).select().single();
-    if (!error && data) {
+    if (error) {
+      console.error(error);
+      alert('Error creating customer: ' + error.message);
+    } else if (data) {
       await fetchData();
       setValue('customer_id', data.id);
     }
@@ -298,7 +302,7 @@ export default function Billing() {
                 <div className="space-y-2">
                   <Label>Customer</Label>
                   <select
-                    value={watch('customer_id')}
+                    value={watch('customer_id') || ''}
                     onChange={(e) => handleCustomerChange(e.target.value)}
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm ring-offset-background"
                   >
@@ -306,6 +310,7 @@ export default function Billing() {
                     {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                     <option value="CREATE_NEW" className="font-bold text-primary">+ Add New Customer</option>
                   </select>
+                  <Input type="hidden" {...register('customer_id')} />
                   {errors.customer_id && <p className="text-sm text-red-500">{errors.customer_id.message}</p>}
                 </div>
                 <div className="space-y-2">
