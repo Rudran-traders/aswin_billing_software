@@ -31,32 +31,34 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 				<thead>
 					<tr>
 						<td style={{ padding: '16px 24px 8px' }}>
-							<div style={{ textAlign: 'center', borderBottom: '2px solid var(--primary, #4f46e5)', paddingBottom: '12px', marginBottom: '4px' }}>
+							<div style={{ textAlign: 'center', borderBottom: '2px solid #000', paddingBottom: '12px', marginBottom: '4px' }}>
 								<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
 									<div style={{ textAlign: 'left', fontSize: '11px', fontWeight: 'bold', width: '33%' }}>
 										GST No. 33MDCPS8294P1ZD
 									</div>
 									<div style={{ width: '33%', textAlign: 'center' }}>
-										<span style={{ background: '#4f46e5', color: 'white', padding: '2px 14px', fontWeight: 'bold', borderRadius: '2px', display: 'inline-block', textTransform: 'uppercase', fontSize: '14px' }}>
+										<span style={{ background: '#000', color: 'white', padding: '2px 14px', fontWeight: 'bold', borderRadius: '2px', display: 'inline-block', textTransform: 'uppercase', fontSize: '14px' }}>
 											Tax Invoice
 										</span>
 									</div>
-									<div style={{ textAlign: 'right', fontSize: '11px', fontWeight: 'bold', width: '33%', color: '#4f46e5', textTransform: 'uppercase' }}>
+									<div style={{ textAlign: 'right', fontSize: '11px', fontWeight: 'bold', width: '33%', color: '#000', textTransform: 'uppercase' }}>
 										Phone : 7395818283<br />
 										Email: rudrantraders46@gmail.com
 									</div>
 								</div>
-								<h1 style={{ fontSize: '28px', fontWeight: '900', color: '#4f46e5', textTransform: 'uppercase', letterSpacing: '2px', margin: '4px 0 6px' }}>
+								<h1 style={{ fontSize: '28px', fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: '2px', margin: '4px 0 6px' }}>
 									RUDRAN TRADERS
 								</h1>
-								<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '6px' }}>
-									<span style={{ textTransform: 'uppercase', color: '#1e293b', fontSize: '13px', border: '1px solid #cbd5e1', padding: '2px 8px' }}>CEMENTS, STEELS</span>
-									<span style={{ background: '#1e3a8a', color: 'white', padding: '2px 8px', fontSize: '13px' }}>AAC BLOCKS</span>
-									<span style={{ fontSize: '10px', color: '#1e3a8a', lineHeight: '1.3', textAlign: 'left' }}>
+								<div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', fontWeight: 'bold', marginBottom: '6px' }}>
+									<span style={{ textTransform: 'uppercase', color: '#000', fontSize: '13px' }}>CEMENTS, STEELS</span>
+									<span style={{ color: '#000', fontSize: '13px' }}>|</span>
+									<span style={{ textTransform: 'uppercase', color: '#000', fontSize: '13px' }}>AAC BLOCKS</span>
+									<span style={{ color: '#000', fontSize: '13px' }}>|</span>
+									<span style={{ fontSize: '10px', color: '#000', lineHeight: '1.3', textAlign: 'left' }}>
 										Lighter<br />Stronger<br />Superior
 									</span>
 								</div>
-								<p style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '500', color: '#475569', margin: 0 }}>
+								<p style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '500', color: '#000', margin: 0 }}>
 									No : 337,377/A Nellikuppam Main Road Karamanikuppam , Cuddalore 607 105.
 								</p>
 							</div>
@@ -123,14 +125,14 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 					<tr>
 						<td style={{ padding: '0 24px 16px' }}>
 							<table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #1e293b', fontSize: '13px' }}>
-								<thead style={{ background: '#eef2ff' }}>
+								<thead style={{ background: '#f1f5f9' }}>
 									<tr>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '5%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'center' }}>Sl<br />No.</th>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '43%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'left' }}>Particulars</th>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '10%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'center' }}>HSN</th>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '10%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'center' }}>Qty</th>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '15%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'right' }}>Rate (Rs.)</th>
-										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '17%', fontWeight: 'bold', color: '#4f46e5', textAlign: 'right' }}>Amount (Rs.)</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '5%', fontWeight: 'bold', color: '#000', textAlign: 'center' }}>Sl<br />No.</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '43%', fontWeight: 'bold', color: '#000', textAlign: 'left' }}>Particulars</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '10%', fontWeight: 'bold', color: '#000', textAlign: 'center' }}>HSN</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '10%', fontWeight: 'bold', color: '#000', textAlign: 'center' }}>Qty</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '15%', fontWeight: 'bold', color: '#000', textAlign: 'right' }}>Rate (Rs.)</th>
+										<th style={{ border: '1px solid #1e293b', padding: '6px', width: '17%', fontWeight: 'bold', color: '#000', textAlign: 'right' }}>Amount (Rs.)</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -160,26 +162,26 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 											<table style={{ borderCollapse: 'collapse' }}>
 												<tbody>
 													<tr>
-														<td style={{ color: '#4f46e5', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>BANK</td>
+														<td style={{ color: '#000', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>BANK</td>
 														<td style={{ paddingBottom: '4px' }}>: HDFC Bank</td>
 													</tr>
 													<tr>
-														<td style={{ color: '#4f46e5', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>Branch</td>
+														<td style={{ color: '#000', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>Branch</td>
 														<td style={{ paddingBottom: '4px' }}>: Cuddalore</td>
 													</tr>
 													<tr>
-														<td style={{ color: '#4f46e5', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>AC No</td>
+														<td style={{ color: '#000', fontWeight: 'bold', paddingRight: '8px', paddingBottom: '4px' }}>AC No</td>
 														<td style={{ paddingBottom: '4px' }}>: 50200107924580</td>
 													</tr>
 													<tr>
-														<td style={{ color: '#4f46e5', fontWeight: 'bold', paddingRight: '8px' }}>IFSC</td>
+														<td style={{ color: '#000', fontWeight: 'bold', paddingRight: '8px' }}>IFSC</td>
 														<td>: HDFC0001060</td>
 													</tr>
 												</tbody>
 											</table>
 											<div style={{ marginTop: '24px' }}>
-												<p style={{ fontSize: '11px', color: '#64748b', marginBottom: '4px' }}>Rupees in words :</p>
-												<p style={{ borderBottom: '1px dotted #94a3b8', paddingBottom: '4px', fontWeight: 'bold', color: '#4f46e5', textTransform: 'uppercase', fontSize: '12px' }}>
+												<p style={{ fontSize: '11px', color: '#000', marginBottom: '4px' }}>Rupees in words :</p>
+												<p style={{ borderBottom: '1px dotted #000', paddingBottom: '4px', fontWeight: 'bold', color: '#000', textTransform: 'uppercase', fontSize: '12px' }}>
 													{numberToWords(roundedAmount)}
 												</p>
 											</div>
@@ -214,14 +216,14 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 														<td style={{ border: '1px solid #1e293b', padding: '6px' }}>Rounded off</td>
 														<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right' }}>{roundOff >= 0 ? '+' : ''}{roundOff.toFixed(2)}</td>
 													</tr>
-													<tr style={{ background: '#eef2ff' }}>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', fontWeight: '900', color: '#4f46e5' }}>Total Amount</td>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right', fontWeight: '900', fontSize: '15px', color: '#4f46e5' }}>Rs. {roundedAmount.toFixed(2)}</td>
+													<tr style={{ background: '#e5e7eb' }}>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', fontWeight: '900', color: '#000' }}>Total Amount</td>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right', fontWeight: '900', fontSize: '15px', color: '#000' }}>Rs. {roundedAmount.toFixed(2)}</td>
 													</tr>
 													<tr>
 														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '28px 8px 8px', textAlign: 'center' }}>
-															<div style={{ fontWeight: 'bold', color: '#4f46e5', marginBottom: '24px' }}>For RUDRAN TRADERS</div>
-															<div style={{ fontSize: '11px', borderTop: '1px solid #94a3b8', paddingTop: '4px' }}>Authorised Signatory</div>
+															<div style={{ fontWeight: 'bold', color: '#000', marginBottom: '24px' }}>For RUDRAN TRADERS</div>
+															<div style={{ fontSize: '11px', borderTop: '1px solid #000', paddingTop: '4px' }}>Authorised Signatory</div>
 														</td>
 													</tr>
 												</tbody>
@@ -236,7 +238,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 					{/* Footer accent bar */}
 					<tr>
 						<td style={{ padding: '4px 24px 16px' }}>
-							<div style={{ height: '8px', background: '#4f46e5', borderRadius: '2px', opacity: 0.2 }}></div>
+							<div style={{ height: '8px', background: '#000', borderRadius: '2px', opacity: 0.15 }}></div>
 						</td>
 					</tr>
 				</tbody>
