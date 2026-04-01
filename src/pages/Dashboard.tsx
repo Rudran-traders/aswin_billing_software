@@ -103,6 +103,26 @@ export default function Dashboard() {
 
   const handleDeleteProduct = async (productId: string, productName: string) => {
     if (!confirm(`Are you sure you want to permanently delete "${productName}"? This cannot be undone.`)) return;
+
+    const { count, error: checkError } = await supabase
+      .from('stock_ledger')
+      .select('id', { count: 'exact', head: true })
+      .eq('product_id', productId);
+
+    if (checkError) {
+      alert('Error checking product history: ' + checkError.message);
+      return;
+    }
+
+    if (count && count > 0) {
+      if (!confirm(`"${productName}" has ${count} stock transaction(s) in history.\n\nClick OK to delete the product AND all its stock history permanently.`)) return;
+      const { error: ledgerError } = await supabase.from('stock_ledger').delete().eq('product_id', productId);
+      if (ledgerError) {
+        alert('Error deleting stock history: ' + ledgerError.message);
+        return;
+      }
+    }
+
     const { error } = await supabase.from('products').delete().eq('id', productId);
     if (error) {
       alert('Error deleting product: ' + error.message);
