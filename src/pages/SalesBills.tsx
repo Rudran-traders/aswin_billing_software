@@ -1,26 +1,53 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
+import { fetchStockVariants } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Printer, FileText, CheckCircle2 } from 'lucide-react';
 import { SalesBillPrint } from '@/components/SalesBillPrint';
+
+type DailyReportRow = {
+	productId: string;
+	productName: string;
+	buyPrice: number;
+	totalQtySold: number;
+	totalSalePrice: number;
+	netProfit: number;
+	remainingStock: number;
+};
 
 export default function SalesBills() {
 	const [invoices, setInvoices] = useState<any[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [printData, setPrintData] = useState<any>(null);
 
+	// GST generation dialog state
+	const [gstDialog, setGstDialog] = useState<{ open: boolean; invoice: any | null; taxType: 'CGST_SGST' | 'IGST'; generating: boolean }>({
+		open: false, invoice: null, taxType: 'CGST_SGST', generating: false
+	});
+
+	// Daily Report state
+	const [reportDate, setReportDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+	const [dailyReport, setDailyReport] = useState<DailyReportRow[]>([]);
+	const [loadingReport, setLoadingReport] = useState(false);
+	const [printingReport, setPrintingReport] = useState(false);
+
 	useEffect(() => {
 		fetchInvoices();
 	}, []);
+
+	useEffect(() => {
+		fetchDailyReport();
+	}, [reportDate]);
 
 	async function fetchInvoices() {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) return;
 
-		// Fetch invoices with their associated customers
 		const { data, error } = await supabase
 			.from('invoices')
 			.select(`
@@ -36,10 +63,112 @@ export default function SalesBills() {
 		setLoading(false);
 	}
 
-	const handleGenerateGST = async (invoice: any) => {
-		if (!confirm('Are you sure you want to generate a GST Invoice for this sale?')) return;
+	async function fetchDailyReport() {
+		setLoadingReport(true);
+		const { data: { user } } = await supabase.auth.getUser();
+		if (!user) { setLoadingReport(false); return; }
 
-		// Fetch ledger items for snapshot
+		const dayStart = `${reportDate}T00:00:00`;
+		const dayEnd = `${reportDate}T23:59:59`;
+
+		// Fetch all OUT (sales) entries for the selected date
+		const { data: outEntries, error: outErr } = await supabase
+			.from('stock_ledger')
+			.select('product_id, qty, unit_price, total_taxable')
+			.eq('type', 'OUT')
+			.gte('created_at', dayStart)
+			.lte('created_at', dayEnd);
+
+		if (outErr || !outEntries || outEntries.length === 0) {
+			setDailyReport([]);
+			setLoadingReport(false);
+			return;
+		}
+
+		// Get unique product IDs from sales
+		const productIds = [...new Set(outEntries.map(e => e.product_id))];
+
+		// Fetch product names
+		const { data: productsData } = await supabase
+			.from('products')
+			.select('id, name')
+			.in('id', productIds);
+
+		// Fetch all stock_ledger entries for these products (for buy price lookup)
+		const { data: allLedger } = await supabase
+			.from('stock_ledger')
+			.select('product_id, unit_price, qty, type, created_at')
+			.in('product_id', productIds)
+			.order('created_at', { ascending: false });
+
+		// Build a map of product_id -> latest buy price (most recent IN entry)
+		const buyPriceMap: Record<string, number> = {};
+		if (allLedger) {
+			for (const entry of allLedger) {
+				if (entry.type === 'IN' && !(entry.product_id in buyPriceMap)) {
+					buyPriceMap[entry.product_id] = Number(entry.unit_price);
+				}
+			}
+		}
+
+		const productNameMap: Record<string, string> = {};
+		if (productsData) {
+			for (const p of productsData) {
+				productNameMap[p.id] = p.name;
+			}
+		}
+
+		// Use fetchStockVariants to compute remaining stock — same source as Dashboard inventory.
+		// This ensures the report always matches what the user sees on the inventory page,
+		// regardless of whether old OUT entries stored buy price or sale price.
+		const allVariants = await fetchStockVariants(supabase);
+		// Sum available qty across all price variants for each product
+		const remainingByProduct: Record<string, number> = {};
+		for (const v of allVariants) {
+			if (productIds.includes(v.productId)) {
+				remainingByProduct[v.productId] = (remainingByProduct[v.productId] || 0) + v.availableQty;
+			}
+		}
+
+		// Aggregate today's sales by product
+		const salesAgg: Record<string, { totalQty: number; totalSale: number }> = {};
+		for (const entry of outEntries) {
+			if (!salesAgg[entry.product_id]) {
+				salesAgg[entry.product_id] = { totalQty: 0, totalSale: 0 };
+			}
+			salesAgg[entry.product_id].totalQty += Number(entry.qty);
+			salesAgg[entry.product_id].totalSale += Number(entry.total_taxable);
+		}
+
+		// Build report rows
+		const rows: DailyReportRow[] = productIds.map(pid => {
+			const agg = salesAgg[pid];
+			const buyPrice = buyPriceMap[pid] || 0;
+
+			return {
+				productId: pid,
+				productName: productNameMap[pid] || 'Unknown',
+				buyPrice: buyPrice,
+				totalQtySold: agg.totalQty,
+				totalSalePrice: agg.totalSale,
+				netProfit: agg.totalSale - (buyPrice * agg.totalQty),
+				remainingStock: remainingByProduct[pid] ?? 0
+			};
+		});
+
+		setDailyReport(rows);
+		setLoadingReport(false);
+	}
+
+	const handleGenerateGST = (invoice: any) => {
+		setGstDialog({ open: true, invoice, taxType: 'CGST_SGST', generating: false });
+	};
+
+	const confirmGenerateGST = async () => {
+		const { invoice, taxType } = gstDialog;
+		if (!invoice) return;
+		setGstDialog(d => ({ ...d, generating: true }));
+
 		const { data: ledgerItems, error: ledgerError } = await supabase
 			.from('stock_ledger')
 			.select(`
@@ -50,6 +179,7 @@ export default function SalesBills() {
 
 		if (ledgerError || !ledgerItems) {
 			alert("Error fetching line items for GST Generation");
+			setGstDialog(d => ({ ...d, generating: false, open: false }));
 			return;
 		}
 
@@ -78,14 +208,17 @@ export default function SalesBills() {
 			p_item_snapshot_json: printItems,
 			p_tax_summary: taxSummary,
 			p_total_amount: invoice.total_amount,
-			p_reference_sales_id: invoice.id
+			p_reference_sales_id: invoice.id,
+			p_tax_type: taxType
 		});
 
 		if (rpcError) {
 			alert('Error generating GST Invoice: ' + rpcError.message);
+			setGstDialog(d => ({ ...d, generating: false }));
 			return;
 		}
 
+		setGstDialog({ open: false, invoice: null, taxType: 'CGST_SGST', generating: false });
 		fetchInvoices();
 	};
 
@@ -100,7 +233,6 @@ export default function SalesBills() {
 	}, {} as Record<string, any[]>);
 
 	const handlePrintOldInvoice = async (invoice: any) => {
-		// We need to fetch the stock ledger items for this invoice to print it properly
 		const { data: ledgerItems, error } = await supabase
 			.from('stock_ledger')
 			.select(`
@@ -119,8 +251,8 @@ export default function SalesBills() {
 			customer: invoice.customer,
 			items: ledgerItems
 		});
+		setPrintingReport(false);
 
-		// small delay to let react render the print view
 		setTimeout(() => {
 			const originalTitle = document.title;
 			document.title = `Sales_Bill_INV-${invoice.invoice_no}`;
@@ -129,11 +261,97 @@ export default function SalesBills() {
 		}, 100);
 	};
 
+	const handlePrintReport = () => {
+		setPrintData(null);
+		setPrintingReport(true);
+		setTimeout(() => {
+			const originalTitle = document.title;
+			document.title = `Daily_Sales_Report_${reportDate}`;
+			window.print();
+			document.title = originalTitle;
+			setPrintingReport(false);
+		}, 100);
+	};
+
+	const reportTotals = dailyReport.reduce((acc, row) => ({
+		totalSale: acc.totalSale + row.totalSalePrice,
+		totalProfit: acc.totalProfit + row.netProfit,
+		totalQty: acc.totalQty + row.totalQtySold,
+	}), { totalSale: 0, totalProfit: 0, totalQty: 0 });
+
 	return (
 		<>
 			<div className="space-y-6 print:hidden">
 				<h1 className="text-3xl font-bold tracking-tight">Sales Bills</h1>
 
+				{/* Daily Sales Report */}
+				<Card>
+					<CardHeader className="flex flex-row items-center justify-between">
+						<CardTitle>Daily Sales Report</CardTitle>
+						<div className="flex items-center gap-4">
+							<div className="flex items-center gap-2">
+								<Label className="text-sm whitespace-nowrap">Date:</Label>
+								<Input
+									type="date"
+									value={reportDate}
+									onChange={e => setReportDate(e.target.value)}
+									className="w-auto"
+								/>
+							</div>
+							{dailyReport.length > 0 && (
+								<Button variant="outline" size="sm" onClick={handlePrintReport}>
+									<Printer className="w-4 h-4 mr-2" /> Print Report
+								</Button>
+							)}
+						</div>
+					</CardHeader>
+					<CardContent>
+						{loadingReport ? (
+							<div className="py-4 text-center text-slate-500">Loading report...</div>
+						) : dailyReport.length === 0 ? (
+							<div className="py-6 text-center text-slate-500">No sales on {format(new Date(reportDate + 'T00:00:00'), 'dd MMM yyyy')}.</div>
+						) : (
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>Item</TableHead>
+										<TableHead className="text-right">Buy Price</TableHead>
+										<TableHead className="text-right">Qty Sold</TableHead>
+										<TableHead className="text-right">Total Sale Price</TableHead>
+										<TableHead className="text-right">Net Profit</TableHead>
+										<TableHead className="text-right">Remaining Stock</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{dailyReport.map(row => (
+										<TableRow key={row.productId}>
+											<TableCell className="font-semibold">{row.productName}</TableCell>
+											<TableCell className="text-right">₹{row.buyPrice.toFixed(2)}</TableCell>
+											<TableCell className="text-right">{row.totalQtySold.toFixed(2)}</TableCell>
+											<TableCell className="text-right">₹{row.totalSalePrice.toFixed(2)}</TableCell>
+											<TableCell className={`text-right font-bold ${row.netProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+												₹{row.netProfit.toFixed(2)}
+											</TableCell>
+											<TableCell className="text-right">{row.remainingStock}</TableCell>
+										</TableRow>
+									))}
+									<TableRow className="bg-slate-50 font-bold">
+										<TableCell>TOTAL</TableCell>
+										<TableCell></TableCell>
+										<TableCell className="text-right">{reportTotals.totalQty.toFixed(2)}</TableCell>
+										<TableCell className="text-right">₹{reportTotals.totalSale.toFixed(2)}</TableCell>
+										<TableCell className={`text-right ${reportTotals.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+											₹{reportTotals.totalProfit.toFixed(2)}
+										</TableCell>
+										<TableCell></TableCell>
+									</TableRow>
+								</TableBody>
+							</Table>
+						)}
+					</CardContent>
+				</Card>
+
+				{/* Previous Invoices */}
 				<Card>
 					<CardHeader>
 						<CardTitle>Previous Invoices</CardTitle>
@@ -168,7 +386,6 @@ export default function SalesBills() {
 														{monthYear}
 													</TableCell>
 												</TableRow>
-												{/* Type cast array to any[] to fix map type error */}
 												{(monthInvoices as any[]).map((inv) => {
 													const hasGst = inv.gst_invoices && inv.gst_invoices.length > 0;
 													const gstNo = hasGst ? inv.gst_invoices[0].gst_invoice_no : null;
@@ -214,14 +431,113 @@ export default function SalesBills() {
 				</Card>
 			</div>
 
-			{/* Hidden for screen, visible for print */}
-			{printData && (
+			{/* Print: Sales Bill */}
+			{printData && !printingReport && (
 				<div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
 					<SalesBillPrint
 						invoice={printData.invoice}
 						items={printData.items}
 						customer={printData.customer}
 					/>
+				</div>
+			)}
+
+			{/* GST Generation Dialog */}
+			{gstDialog.open && (
+				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+					<div className="bg-white rounded-lg shadow-xl w-full max-w-sm p-6 relative">
+						<h2 className="text-lg font-bold mb-2">Generate GST Invoice</h2>
+						<p className="text-sm text-slate-600 mb-4">
+							INV-{gstDialog.invoice?.invoice_no} — <span className="font-semibold">{gstDialog.invoice?.customer?.name}</span>
+							<br />Total: ₹{Number(gstDialog.invoice?.total_amount).toFixed(2)}
+						</p>
+						<div className="space-y-2 mb-6">
+							<Label className="text-sm font-medium">Select Tax Type</Label>
+							<div className="flex gap-6 mt-2">
+								<label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
+									<input
+										type="radio"
+										name="gst-dialog-taxType"
+										value="CGST_SGST"
+										checked={gstDialog.taxType === 'CGST_SGST'}
+										onChange={() => setGstDialog(d => ({ ...d, taxType: 'CGST_SGST' }))}
+										className="accent-primary"
+									/>
+									CGST + SGST (Intrastate)
+								</label>
+								<label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
+									<input
+										type="radio"
+										name="gst-dialog-taxType"
+										value="IGST"
+										checked={gstDialog.taxType === 'IGST'}
+										onChange={() => setGstDialog(d => ({ ...d, taxType: 'IGST' }))}
+										className="accent-primary"
+									/>
+									IGST (Interstate)
+								</label>
+							</div>
+						</div>
+						<div className="flex justify-end gap-3">
+							<Button
+								variant="outline"
+								onClick={() => setGstDialog({ open: false, invoice: null, taxType: 'CGST_SGST', generating: false })}
+								disabled={gstDialog.generating}
+							>
+								Cancel
+							</Button>
+							<Button onClick={confirmGenerateGST} disabled={gstDialog.generating}>
+								{gstDialog.generating ? <><span className="mr-2 h-4 w-4 animate-spin inline-block border-2 border-white border-t-transparent rounded-full"></span>Generating...</> : 'Generate GST Invoice'}
+							</Button>
+						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Print: Daily Sales Report */}
+			{printingReport && (
+				<div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
+					<div className="p-8 font-sans text-black" style={{ fontSize: '13px' }}>
+						<div className="text-center mb-6">
+							<h1 className="text-2xl font-extrabold uppercase">RUDRAN TRADERS</h1>
+							<p className="text-xs uppercase">No : 337,377/A Nellikuppam Main Road Karamanikuppam, Cuddalore 607 105</p>
+							<p className="text-xs mt-1">Phone: 7395818283 | Email: rudrantraders46@gmail.com | GST: 33MDCPS8294P1ZD</p>
+							<div className="border-t-2 border-black mt-3 mb-2"></div>
+							<h2 className="text-lg font-bold">Daily Sales Report — {format(new Date(reportDate + 'T00:00:00'), 'dd MMM yyyy')}</h2>
+						</div>
+						<table className="w-full border-collapse border border-slate-800 text-sm">
+							<thead className="bg-slate-100">
+								<tr>
+									<th className="border border-slate-800 p-2 text-left">Item</th>
+									<th className="border border-slate-800 p-2 text-right">Buy Price</th>
+									<th className="border border-slate-800 p-2 text-right">Qty Sold</th>
+									<th className="border border-slate-800 p-2 text-right">Total Sale Price</th>
+									<th className="border border-slate-800 p-2 text-right">Net Profit</th>
+									<th className="border border-slate-800 p-2 text-right">Remaining Stock</th>
+								</tr>
+							</thead>
+							<tbody>
+								{dailyReport.map(row => (
+									<tr key={row.productId}>
+										<td className="border border-slate-800 p-2 font-semibold">{row.productName}</td>
+										<td className="border border-slate-800 p-2 text-right">₹{row.buyPrice.toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right">{row.totalQtySold.toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right">₹{row.totalSalePrice.toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right font-bold">{row.netProfit >= 0 ? '' : '-'}₹{Math.abs(row.netProfit).toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right">{row.remainingStock}</td>
+									</tr>
+								))}
+								<tr className="bg-slate-100 font-bold">
+									<td className="border border-slate-800 p-2">TOTAL</td>
+									<td className="border border-slate-800 p-2"></td>
+									<td className="border border-slate-800 p-2 text-right">{reportTotals.totalQty.toFixed(2)}</td>
+									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalSale.toFixed(2)}</td>
+									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalProfit.toFixed(2)}</td>
+									<td className="border border-slate-800 p-2"></td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
 				</div>
 			)}
 		</>

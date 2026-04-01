@@ -21,6 +21,7 @@ export type Product = {
   hsn_code: string;
   gst_rate: number;
   unit: string;
+  dimensions?: string;
   current_stock: number;
   created_at?: string;
 };
@@ -31,6 +32,7 @@ export type Partner = {
   name: string;
   gstin: string;
   phone: string;
+  delivery_address?: string;
   type: 'Supplier' | 'Customer';
   created_at?: string;
 };
@@ -44,6 +46,17 @@ export type Invoice = {
   total_gst: number;
   total_amount: number;
   created_at: string;
+};
+
+export type StockVariant = {
+  productId: string;
+  productName: string;
+  unitPrice: number;
+  availableQty: number;
+  unit: string;
+  hsnCode: string;
+  gstRate: number;
+  dimensions?: string;
 };
 
 export type StockLedger = {

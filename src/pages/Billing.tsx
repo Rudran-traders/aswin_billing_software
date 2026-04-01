@@ -2,13 +2,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { supabase, type Product, type Partner } from '@/lib/supabase';
+import { supabase, type Product, type Partner, type StockVariant } from '@/lib/supabase';
+import { UNIT_OPTIONS, fetchStockVariants } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Plus, Trash2, Printer } from 'lucide-react';
+import { Loader2, Plus, Trash2, Printer, X } from 'lucide-react';
 import { InvoicePrint } from '@/components/InvoicePrint';
 import { SalesBillPrint } from '@/components/SalesBillPrint';
 
@@ -26,14 +27,32 @@ const invoiceSchema = z.object({
 
 type InvoiceForm = z.infer<typeof invoiceSchema>;
 
+type NewCustomerForm = {
+  name: string;
+  phone: string;
+  gstin: string;
+  delivery_address: string;
+};
+
+const emptyNewCustomer: NewCustomerForm = { name: '', phone: '', gstin: '', delivery_address: '' };
+
 export default function Billing() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [variants, setVariants] = useState<StockVariant[]>([]);
   const [customers, setCustomers] = useState<Partner[]>([]);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
-  const [lastInvoiceData, setLastInvoiceData] = useState<any>(null); // for printing
+  const [lastInvoiceData, setLastInvoiceData] = useState<any>(null);
   const [paymentMode, setPaymentMode] = useState('Cash');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [inclusiveGst, setInclusiveGst] = useState(false);
+  const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>('CGST_SGST');
+  const [showCustomerDialog, setShowCustomerDialog] = useState(false);
+  const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(emptyNewCustomer);
+  const [creatingCustomer, setCreatingCustomer] = useState(false);
+  // Maps item index → the buy-price of the selected stock batch (used for stock deduction)
+  const [itemBatchBuyPrices, setItemBatchBuyPrices] = useState<Record<number, number>>({});
 
   const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<InvoiceForm>({
     resolver: zodResolver(invoiceSchema) as any,
@@ -58,24 +77,35 @@ export default function Billing() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    // RLS ensures only the user's data is fetched, but we explicitly match it.
-    const [prodRes, custRes] = await Promise.all([
+    const [prodRes, custRes, variantData] = await Promise.all([
       supabase.from('products').select('*').order('name', { ascending: true }),
-      supabase.from('partners').select('*').eq('type', 'Customer')
+      supabase.from('partners').select('*').eq('type', 'Customer'),
+      fetchStockVariants(supabase)
     ]);
 
     if (prodRes.data) setProducts(prodRes.data);
     if (custRes.data) setCustomers(custRes.data);
+    setVariants(variantData);
+  }
+
+  function computeItemTax(qty: number, unitPrice: number, gstRate: number) {
+    if (inclusiveGst && gstRate > 0) {
+      const basePrice = unitPrice / (1 + gstRate / 100);
+      const taxable = qty * basePrice;
+      const gstAmt = taxable * (gstRate / 100);
+      return { basePrice, taxable, gstAmt };
+    }
+    const taxable = qty * unitPrice;
+    const gstAmt = taxable * (gstRate / 100);
+    return { basePrice: unitPrice, taxable, gstAmt };
   }
 
   const invoiceTotals = watchedItems.reduce((acc, item) => {
     const product = products.find(p => p.id === item.product_id);
     const qty = Number(item.qty) || 0;
     const price = Number(item.unit_price) || 0;
-
-    const taxable = qty * price;
-    const gstRate = product?.gst_rate || 0;
-    const gstAmt = taxable * (gstRate / 100);
+    const gstRate = product?.gst_rate ?? variants.find(v => v.productId === item.product_id)?.gstRate ?? 0;
+    const { taxable, gstAmt } = computeItemTax(qty, price, gstRate);
 
     return {
       taxable: acc.taxable + taxable,
@@ -112,39 +142,44 @@ export default function Billing() {
     setLoading(false);
   };
 
-  const handleCreateCustomer = async (name: string) => {
-    setLoading(true);
+  const handleCreateCustomer = async () => {
+    if (!newCustomer.name.trim()) return;
+    setCreatingCustomer(true);
     const { data: { user } } = await supabase.auth.getUser();
-    const newCustomer = {
+    const { data, error } = await supabase.from('partners').insert({
       user_id: user?.id,
-      name,
+      name: newCustomer.name.trim(),
       type: 'Customer',
-    };
+      phone: newCustomer.phone.trim() || null,
+      gstin: newCustomer.gstin.trim() || null,
+      delivery_address: newCustomer.delivery_address.trim() || null,
+    }).select().single();
 
-    const { data, error } = await supabase.from('partners').insert(newCustomer).select().single();
     if (error) {
-      console.error(error);
       alert('Error creating customer: ' + error.message);
     } else if (data) {
       await fetchData();
       setValue('customer_id', data.id);
+      setCustomerPhone(data.phone || '');
+      setDeliveryAddress(data.delivery_address || '');
+      setShowCustomerDialog(false);
+      setNewCustomer(emptyNewCustomer);
     }
-    setLoading(false);
-  }
+    setCreatingCustomer(false);
+  };
 
   const handleCustomerChange = (val: string) => {
     if (val === 'CREATE_NEW') {
-      const name = prompt("Enter new customer name:");
-      if (name && name.trim()) {
-        handleCreateCustomer(name.trim());
-      }
+      setShowCustomerDialog(true);
     } else {
       setValue('customer_id', val);
       const cust = customers.find(c => c.id === val);
-      if (cust && cust.phone) {
-        setCustomerPhone(cust.phone);
+      if (cust) {
+        setCustomerPhone(cust.phone || '');
+        setDeliveryAddress(cust.delivery_address || '');
       } else {
         setCustomerPhone('');
+        setDeliveryAddress('');
       }
     }
   };
@@ -158,25 +193,31 @@ export default function Billing() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not logged in");
 
-      // Calculate totals for invoice
       let totalTaxable = 0;
       let totalGst = 0;
 
-      const itemsWithTax = data.items.map(item => {
+      const itemsWithTax = data.items.map((item, index) => {
         const product = products.find(p => p.id === item.product_id);
         if (!product) throw new Error("Invalid product");
 
-        if (item.qty > product.current_stock) {
-          throw new Error(`Cannot sell ${item.qty} ${product.unit} of ${product.name}. Only ${product.current_stock} ${product.unit} available in stock.`);
+        // Use the selected batch buy price to validate stock availability
+        const batchBuyPrice = itemBatchBuyPrices[index];
+        const variant = batchBuyPrice !== undefined
+          ? variants.find(v => v.productId === item.product_id && Math.abs(v.unitPrice - batchBuyPrice) < 0.01)
+          : undefined;
+        const availableQty = variant?.availableQty ?? product.current_stock;
+        if (item.qty > availableQty) {
+          const batchLabel = batchBuyPrice !== undefined ? ` (₹${batchBuyPrice} batch)` : '';
+          throw new Error(`Cannot sell ${item.qty} ${product.unit} of ${product.name}${batchLabel}. Only ${availableQty} ${product.unit} available.`);
         }
 
-        const taxable = item.qty * item.unit_price;
-        const gstAmt = taxable * (product.gst_rate / 100);
+        // Sale price drives taxable/GST calculation for the invoice
+        const { basePrice, taxable, gstAmt } = computeItemTax(item.qty, item.unit_price, product.gst_rate);
 
         totalTaxable += taxable;
         totalGst += gstAmt;
 
-        return { item, product, taxable, gstAmt };
+        return { item, product, basePrice, taxable, gstAmt, batchBuyPrice };
       });
 
       // 1. Create Invoice
@@ -191,7 +232,9 @@ export default function Billing() {
       if (invError) throw invError;
 
       // 2. Create Stock Ledger Entries
-      const inserts = itemsWithTax.map(({ item, product, taxable, gstAmt }) => ({
+      // unit_price = batch buy price (so the correct variant's stock is decremented)
+      // total_taxable / total_gst = based on sale price (for invoice & GST filing accuracy)
+      const inserts = itemsWithTax.map(({ item, basePrice, taxable, gstAmt, batchBuyPrice }) => ({
         user_id: user.id,
         product_id: item.product_id,
         partner_id: data.customer_id,
@@ -199,7 +242,7 @@ export default function Billing() {
         qty: item.qty,
         type: 'OUT',
         vehicle_no: "",
-        unit_price: item.unit_price,
+        unit_price: batchBuyPrice ?? basePrice,
         total_taxable: taxable,
         total_gst: gstAmt
       }));
@@ -208,16 +251,15 @@ export default function Billing() {
 
       if (stockError) throw stockError;
 
-      // Formatting data for Print View matching the InvoicePrint expectations
       const customer = customers.find(c => c.id === data.customer_id);
 
       if (customer && customerPhone && customer.phone !== customerPhone) {
         await supabase.from('partners').update({ phone: customerPhone }).eq('id', customer.id);
         customer.phone = customerPhone;
       }
-      const printItems = itemsWithTax.map(({ item, product, taxable, gstAmt }) => ({
+      const printItems = itemsWithTax.map(({ item, product, basePrice, taxable, gstAmt, batchBuyPrice: _b }) => ({
         qty: item.qty,
-        unit_price: item.unit_price,
+        unit_price: basePrice,
         total_taxable: taxable,
         total_gst: gstAmt,
         products: {
@@ -231,7 +273,9 @@ export default function Billing() {
         invoice: newInvoice,
         customer: customer,
         items: printItems,
-        paymentMode: paymentMode
+        paymentMode,
+        taxType,
+        deliveryAddress
       });
 
       setSuccessMsg('Invoice generated successfully!');
@@ -239,6 +283,8 @@ export default function Billing() {
         customer_id: '',
         items: [{ product_id: '', unit: 'nos', qty: 0, unit_price: 0 }]
       });
+      setItemBatchBuyPrices({});
+      fetchData();
 
     } catch (err: any) {
       alert('Error generating invoice: ' + err.message);
@@ -274,15 +320,25 @@ export default function Billing() {
     }
   };
 
-  const productOptions = products
-    .filter(p => p.current_stock > 0)
-    .map(p => ({
-      value: p.id,
-      label: `${p.name} (In Stock: ${p.current_stock} ${p.unit})`
-    }));
+  // Products that have at least one available stock variant (for the first product dropdown)
+  const uniqueProducts = products.filter(p => variants.some(v => v.productId === p.id));
+
+  // Handler for removing a line item — also shifts itemBatchBuyPrices indices
+  const handleRemoveItem = (index: number) => {
+    remove(index);
+    setItemBatchBuyPrices(prev => {
+      const next: Record<number, number> = {};
+      (Object.entries(prev) as [string, number][]).forEach(([k, v]) => {
+        const ki = parseInt(k);
+        if (ki < index) next[ki] = v;
+        else if (ki > index) next[ki - 1] = v;
+        // ki === index → drop it
+      });
+      return next;
+    });
+  };
 
   const customerOptions = customers.map(c => ({ value: c.id, label: c.name }));
-  const unitOptions = ["bags(50 kg)", "tonnes", "kg", "nos", "Bags", "Tonnes", "Nos"];
 
   return (
     <>
@@ -315,8 +371,8 @@ export default function Billing() {
                 </div>
                 <div className="space-y-2">
                   <Label>Customer Phone</Label>
-                  <Input 
-                    placeholder="Enter Phone Number..." 
+                  <Input
+                    placeholder="Enter Phone Number..."
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                   />
@@ -334,13 +390,45 @@ export default function Billing() {
                     <option value="RTGS">RTGS</option>
                   </select>
                 </div>
+                <div className="space-y-2">
+                  <Label>Delivery Address</Label>
+                  <Input
+                    placeholder="Enter delivery address..."
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Tax Type</Label>
+                  <div className="flex items-center gap-6 h-10">
+                    <label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
+                      <input type="radio" name="taxType" value="CGST_SGST" checked={taxType === 'CGST_SGST'} onChange={() => setTaxType('CGST_SGST')} className="accent-primary" />
+                      CGST + SGST
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
+                      <input type="radio" name="taxType" value="IGST" checked={taxType === 'IGST'} onChange={() => setTaxType('IGST')} className="accent-primary" />
+                      IGST (Interstate)
+                    </label>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Items</CardTitle>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 cursor-pointer text-sm">
+                  <input
+                    type="checkbox"
+                    checked={inclusiveGst}
+                    onChange={e => setInclusiveGst(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="font-medium">Price is MRP (inclusive of GST)</span>
+                </label>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
@@ -350,7 +438,7 @@ export default function Billing() {
                       <TableHead className="w-[280px]">Product</TableHead>
                       <TableHead className="w-[120px]">Unit</TableHead>
                       <TableHead className="w-[100px]">Qty</TableHead>
-                      <TableHead className="w-[120px]">Price</TableHead>
+                      <TableHead className="w-[120px]">{inclusiveGst ? 'MRP' : 'Price'}</TableHead>
                       <TableHead className="w-[100px]">Taxable</TableHead>
                       <TableHead className="w-[100px]">GST</TableHead>
                       <TableHead className="w-[100px]">Total</TableHead>
@@ -361,39 +449,76 @@ export default function Billing() {
                     {fields.map((field, index) => {
                       const item = watchedItems[index];
                       const product = products.find(p => p.id === item?.product_id);
-                      const taxable = (item?.qty || 0) * (item?.unit_price || 0);
-                      const gst = taxable * ((product?.gst_rate || 0) / 100);
+                      const qty = Number(item?.qty) || 0;
+                      const price = Number(item?.unit_price) || 0;
+                      const gstRate = product?.gst_rate ?? variants.find(v => v.productId === item?.product_id)?.gstRate ?? 0;
+                      const { basePrice, taxable, gstAmt } = computeItemTax(qty, price, gstRate);
+                      const batchBuyPrice = itemBatchBuyPrices[index];
+                      // Batches available for the selected product
+                      const productBatches = item?.product_id
+                        ? variants.filter(v => v.productId === item.product_id)
+                        : [];
 
                       return (
                         <TableRow key={field.id}>
                           <TableCell>
+                            {/* Step 1 — Product Name */}
                             <div onKeyDown={(e) => handleKeyDown(e, index, 'product')}>
                               <select
                                 id={`item-product-${index}`}
                                 className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm"
-                                value={watch(`items.${index}.product_id`)}
+                                value={item?.product_id || ''}
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   if (val === 'CREATE_NEW') {
                                     const name = prompt("Enter new product name:");
-                                    if (name && name.trim()) {
-                                      handleCreateProduct(name.trim(), index);
-                                    }
+                                    if (name && name.trim()) handleCreateProduct(name.trim(), index);
                                   } else {
                                     setValue(`items.${index}.product_id`, val);
-                                    const selectedProduct = products.find(p => p.id === val);
-                                    if (selectedProduct && selectedProduct.unit) {
-                                      setValue(`items.${index}.unit`, selectedProduct.unit);
-                                    }
-                                    setTimeout(() => document.getElementById(`item-unit-${index}`)?.focus(), 0);
+                                    setValue(`items.${index}.unit_price`, 0);
+                                    // Clear any previous batch selection for this row
+                                    setItemBatchBuyPrices(prev => {
+                                      const n = { ...prev };
+                                      delete n[index];
+                                      return n;
+                                    });
+                                    const prod = products.find(p => p.id === val);
+                                    if (prod?.unit) setValue(`items.${index}.unit`, prod.unit);
                                   }
                                 }}
                               >
                                 <option value="" disabled>Select Product...</option>
-                                {productOptions.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                                {uniqueProducts.map(p => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}{p.dimensions ? ` (${p.dimensions})` : ''}
+                                  </option>
+                                ))}
                                 <option value="CREATE_NEW" className="font-bold text-primary">+ Add New Product</option>
                               </select>
                             </div>
+                            {/* Step 2 — Batch (buy price) selection */}
+                            {item?.product_id && (
+                              <select
+                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm"
+                                value={batchBuyPrice ?? ''}
+                                onChange={(e) => {
+                                  const buyPrice = parseFloat(e.target.value);
+                                  const variant = variants.find(v => v.productId === item.product_id && Math.abs(v.unitPrice - buyPrice) < 0.01);
+                                  setItemBatchBuyPrices(prev => ({ ...prev, [index]: buyPrice }));
+                                  // Pre-fill sale price with buy price (fully editable)
+                                  setValue(`items.${index}.unit_price`, buyPrice);
+                                  if (variant?.unit) setValue(`items.${index}.unit`, variant.unit);
+                                  setTimeout(() => document.getElementById(`item-qty-${index}`)?.focus(), 0);
+                                }}
+                              >
+                                <option value="" disabled>Select Batch (Buy Price)...</option>
+                                {productBatches.map(v => (
+                                  <option key={v.unitPrice} value={v.unitPrice}>
+                                    ₹{v.unitPrice.toFixed(2)} — {v.availableQty % 1 === 0 ? v.availableQty : v.availableQty.toFixed(2)} {v.unit} avail
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             {errors.items?.[index]?.product_id && (
                               <p className="text-xs text-red-500 mt-1">Required</p>
                             )}
@@ -405,7 +530,7 @@ export default function Billing() {
                               className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
                               onKeyDown={(e) => handleKeyDown(e, index, 'unit')}
                             >
-                              {unitOptions.map(u => (
+                              {UNIT_OPTIONS.map(u => (
                                 <option key={u} value={u}>{u}</option>
                               ))}
                             </select>
@@ -427,21 +552,30 @@ export default function Billing() {
                               {...register(`items.${index}.unit_price`)}
                               onKeyDown={(e) => handleKeyDown(e, index, 'price')}
                             />
+                            {inclusiveGst && gstRate > 0 && price > 0 && (
+                              <p className="text-[10px] text-slate-500 mt-0.5">Base: ₹{basePrice.toFixed(2)}</p>
+                            )}
                           </TableCell>
                           <TableCell>₹{taxable.toFixed(2)}</TableCell>
                           <TableCell>
                             <div className="text-xs">
-                              <div>CGST: {(gst / 2).toFixed(2)}</div>
-                              <div>SGST: {(gst / 2).toFixed(2)}</div>
+                              {taxType === 'IGST' ? (
+                                <div>IGST: {gstAmt.toFixed(2)}</div>
+                              ) : (
+                                <>
+                                  <div>CGST: {(gstAmt / 2).toFixed(2)}</div>
+                                  <div>SGST: {(gstAmt / 2).toFixed(2)}</div>
+                                </>
+                              )}
                             </div>
                           </TableCell>
-                          <TableCell className="font-bold">₹{(taxable + gst).toFixed(2)}</TableCell>
+                          <TableCell className="font-bold">₹{(taxable + gstAmt).toFixed(2)}</TableCell>
                           <TableCell>
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon"
-                              onClick={() => remove(index)}
+                              onClick={() => handleRemoveItem(index)}
                               disabled={fields.length === 1}
                             >
                               <Trash2 className="h-4 w-4 text-red-500" />
@@ -509,7 +643,47 @@ export default function Billing() {
             items={lastInvoiceData.items}
             customer={lastInvoiceData.customer}
             paymentMode={lastInvoiceData.paymentMode}
+            taxType={lastInvoiceData.taxType}
           />
+        </div>
+      )}
+
+      {/* Customer Creation Dialog */}
+      {showCustomerDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 relative">
+            <button onClick={() => { setShowCustomerDialog(false); setNewCustomer(emptyNewCustomer); }} className="absolute top-3 right-3 text-slate-400 hover:text-slate-600">
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="text-lg font-bold mb-4">Add New Customer</h2>
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <Label>Customer Name *</Label>
+                <Input value={newCustomer.name} onChange={e => setNewCustomer(c => ({ ...c, name: e.target.value }))} placeholder="Enter customer name" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label>Phone</Label>
+                  <Input value={newCustomer.phone} onChange={e => setNewCustomer(c => ({ ...c, phone: e.target.value }))} placeholder="Phone number" />
+                </div>
+                <div className="space-y-1">
+                  <Label>GSTIN</Label>
+                  <Input value={newCustomer.gstin} onChange={e => setNewCustomer(c => ({ ...c, gstin: e.target.value }))} placeholder="GST Number" />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label>Delivery Address</Label>
+                <Input value={newCustomer.delivery_address} onChange={e => setNewCustomer(c => ({ ...c, delivery_address: e.target.value }))} placeholder="Full delivery address" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => { setShowCustomerDialog(false); setNewCustomer(emptyNewCustomer); }}>Cancel</Button>
+                <Button onClick={handleCreateCustomer} disabled={creatingCustomer || !newCustomer.name.trim()}>
+                  {creatingCustomer ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Create Customer
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </>

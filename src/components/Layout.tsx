@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Receipt, FileBarChart, Package, AlertTriangle, LogOut, FileText } from 'lucide-react';
+import { LayoutDashboard, Receipt, FileBarChart, Package, AlertTriangle, LogOut, FileText, BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { Session } from '@supabase/supabase-js';
@@ -68,6 +68,7 @@ export default function Layout() {
     { href: '/billing', label: 'Sell (Invoice)', icon: Receipt },
     { href: '/bills', label: 'Sales Bills', icon: FileBarChart },
     { href: '/gst-bills', label: 'GST Bills', icon: FileText },
+    { href: '/gst-report', label: 'GST Report', icon: BarChart3 },
   ];
 
   return (

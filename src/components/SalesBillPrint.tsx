@@ -6,12 +6,14 @@ type SalesBillPrintProps = {
 	items: any[];
 	customer: any;
 	paymentMode?: string;
+	taxType?: 'IGST' | 'CGST_SGST';
 };
 
-export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintProps>(({ invoice, items, customer, paymentMode }, ref) => {
+export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST' }, ref) => {
 	if (!invoice) return null;
 
 	const _paymentMode = paymentMode || 'CASH';
+	const totalGst = Number(invoice.total_gst) || 0;
 
 	return (
 		<div ref={ref} className="bg-white text-black p-2 font-mono w-full max-w-[80mm] mx-auto box-border text-[11px] leading-tight">
@@ -25,6 +27,7 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 				</p>
 				<p className="font-bold text-[10px] mt-1">Phone : 7395818283</p>
 				<p className="font-bold text-[10px]">Email : rudrantraders46@gmail.com</p>
+				<p className="font-bold text-[10px]">GST No. 33MDCPS8294P1ZD</p>
 			</div>
 
 			<div className="border-t border-dashed border-black my-1"></div>
@@ -37,7 +40,6 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 				</div>
 				<div className="flex-1 text-right pl-1">
 					<p>Date : {format(new Date(invoice.created_at), 'dd-MM-yyyy')}</p>
-					<p>Time : {format(new Date(invoice.created_at), 'hh:mm a')}</p>
 					<p>Inv : {invoice.invoice_no}</p>
 				</div>
 			</div>
@@ -86,7 +88,14 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 				</div>
 				<div className="text-right">
 					<p>Sub Total : {Number(invoice.total_taxable).toFixed(2)}</p>
-					<p>Tax Amt : {Number(invoice.total_gst).toFixed(2)}</p>
+					{taxType === 'IGST' ? (
+						<p>IGST : {totalGst.toFixed(2)}</p>
+					) : (
+						<>
+							<p>CGST : {(totalGst / 2).toFixed(2)}</p>
+							<p>SGST : {(totalGst / 2).toFixed(2)}</p>
+						</>
+					)}
 					<p>RoundOff : 0.00</p>
 				</div>
 			</div>
