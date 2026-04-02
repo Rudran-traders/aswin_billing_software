@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [showProductDialog, setShowProductDialog] = useState(false);
   const [newProduct, setNewProduct] = useState<NewProductForm>(emptyNewProduct);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [inclusivePurchaseGst, setInclusivePurchaseGst] = useState(false);
 
   const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
@@ -45,6 +46,15 @@ export default function Dashboard() {
   });
 
   const selectedProductId = watch('product_id');
+  const watchedUnitPrice = watch('unit_price');
+
+  const selectedProduct = products.find(p => p.id === selectedProductId);
+  const gstRate = selectedProduct?.gst_rate ?? 0;
+  const enteredPrice = Number(watchedUnitPrice) || 0;
+  const basePurchasePrice = (inclusivePurchaseGst && gstRate > 0)
+    ? enteredPrice / (1 + gstRate / 100)
+    : enteredPrice;
+  const gstOnPurchase = basePurchasePrice * (gstRate / 100);
 
   useEffect(() => {
     fetchProducts();
@@ -138,7 +148,11 @@ export default function Dashboard() {
     const product = products.find(p => p.id === data.product_id);
     if (!product) return;
 
-    const taxable = data.qty * data.unit_price;
+    const basePrice = (inclusivePurchaseGst && product.gst_rate > 0)
+      ? data.unit_price / (1 + product.gst_rate / 100)
+      : data.unit_price;
+
+    const taxable = data.qty * basePrice;
     const gstAmount = taxable * (product.gst_rate / 100);
 
     const { error } = await supabase.from('stock_ledger').insert({
@@ -146,7 +160,7 @@ export default function Dashboard() {
       qty: data.qty,
       type: 'IN',
       vehicle_no: "",
-      unit_price: data.unit_price,
+      unit_price: basePrice,
       total_taxable: taxable,
       total_gst: gstAmount
     });
@@ -222,11 +236,32 @@ export default function Dashboard() {
                     {errors.qty && <p className="text-sm text-red-500">{errors.qty.message}</p>}
                   </div>
                   <div className="space-y-3">
-                    <Label className="text-base">Unit Price</Label>
+                    <Label className="text-base">
+                      Unit Price {inclusivePurchaseGst ? '(incl. GST)' : '(excl. GST)'}
+                    </Label>
                     <Input type="number" step="0.01" {...register('unit_price')} placeholder="0.00" />
                     {errors.unit_price && <p className="text-sm text-red-500">{errors.unit_price.message}</p>}
                   </div>
                 </div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer text-sm select-none">
+                  <input
+                    type="checkbox"
+                    checked={inclusivePurchaseGst}
+                    onChange={e => setInclusivePurchaseGst(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="font-medium">Price includes GST</span>
+                </label>
+                {inclusivePurchaseGst && enteredPrice > 0 && gstRate > 0 && (
+                  <div className="p-2 bg-blue-50 border border-blue-100 rounded text-xs text-blue-700 space-y-0.5">
+                    <div>Base (excl. GST): ₹{basePurchasePrice.toFixed(2)}</div>
+                    <div>GST ({gstRate}%): ₹{gstOnPurchase.toFixed(2)}</div>
+                    <div className="font-semibold">Total paid: ₹{enteredPrice.toFixed(2)}</div>
+                  </div>
+                )}
               </div>
 
               <div className="mt-auto pt-8 space-y-4">

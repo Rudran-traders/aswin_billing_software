@@ -70,8 +70,8 @@ export default function SalesBills() {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) { setLoadingReport(false); return; }
 
-		const dayStart = `${reportDate}T00:00:00`;
-		const dayEnd = `${reportDate}T23:59:59`;
+		const dayStart = `${reportDate}T00:00:00+05:30`;
+		const dayEnd = `${reportDate}T23:59:59+05:30`;
 
 		// Fetch all OUT (sales) entries for the selected date
 		const { data: outEntries, error: outErr } = await supabase
@@ -535,6 +535,7 @@ export default function SalesBills() {
 								))}
 								<tr className="bg-slate-100 font-bold">
 									<td className="border border-slate-800 p-2">TOTAL</td>
+									<td className="border border-slate-800 p-2"></td>
 									<td className="border border-slate-800 p-2"></td>
 									<td className="border border-slate-800 p-2 text-right">{reportTotals.totalQty.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalSale.toFixed(2)}</td>

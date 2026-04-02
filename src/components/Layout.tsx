@@ -81,7 +81,7 @@ export default function Layout() {
           </span>
         </div>
       )}
-      <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/80 backdrop-blur-md">
+      <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/80 backdrop-blur-md print:hidden">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center space-x-2 font-bold text-xl text-primary tracking-tight">
             <Package className="h-6 w-6" />
