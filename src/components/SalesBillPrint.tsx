@@ -64,13 +64,13 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 						</td>
 					</tr>
 					{items.map((item, index) => {
-						const amount = (Number(item.qty) * Number(item.unit_price)).toFixed(2);
+						const amount = Number(item.total_taxable).toFixed(2);
 						return (
 							<tr key={item.id || index} className="align-top">
 								<td className="pt-1">{index + 1}</td>
 								<td className="pt-1 font-semibold break-words pr-1">{item.products?.name}</td>
 								<td className="pt-1 text-right">{Number(item.qty).toFixed(2)}</td>
-								<td className="pt-1 text-right">{Number(item.unit_price).toFixed(2)}</td>
+								<td className="pt-1 text-right">{(Number(item.total_taxable) / Number(item.qty)).toFixed(2)}</td>
 								<td className="pt-1 text-right font-bold">{amount}</td>
 							</tr>
 						);

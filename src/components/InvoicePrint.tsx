@@ -142,7 +142,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 											<td style={{ border: '1px solid #1e293b', padding: '6px', fontWeight: '600' }}>{item.products?.name}</td>
 											<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'center', fontSize: '11px' }}>{item.products?.hsn_code}</td>
 											<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'center', fontWeight: 'bold' }}>{item.qty} {item.products?.unit}</td>
-											<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right' }}>{Number(item.unit_price).toFixed(2)}</td>
+											<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right' }}>{(Number(item.total_taxable) / Number(item.qty)).toFixed(2)}</td>
 											<td style={{ border: '1px solid #1e293b', padding: '6px', textAlign: 'right', fontWeight: 'bold' }}>{Number(item.total_taxable).toFixed(2)}</td>
 										</tr>
 									))}

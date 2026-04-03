@@ -11,16 +11,18 @@ import { Printer, FileText, CheckCircle2 } from 'lucide-react';
 import { SalesBillPrint } from '@/components/SalesBillPrint';
 
 type DailyReportRow = {
-	rowKey: string;        // `${productId}|${buyPrice}` — unique per batch
+	rowKey: string;           // `${invoiceId}|${productId}`
+	invoiceNo: number;
 	productId: string;
 	productName: string;
-	buyPrice: number;      // batch buy price = unit_price stored in stock_ledger OUT
-	salePrice: number;     // avg sale price per unit = totalSalePrice / totalQtySold
-	totalQtySold: number;
-	totalSalePrice: number;
-	totalTax: number;
-	grandTotal: number;
-	netProfit: number;
+	buyPrice: number;         // unit_price from stock_ledger (batch buy price)
+	salePrice: number;        // total_taxable / qty (selling price per unit)
+	qty: number;
+	totalSalePrice: number;   // total_taxable
+	totalTax: number;         // total_gst
+	grandTotal: number;       // total_taxable + total_gst
+	netProfit: number;        // total_taxable - (unit_price × qty)
+	grossProfit: number;      // grandTotal - (buyPrice × qty)  [sell incl. tax - buy cost]
 	remainingStock: number;
 };
 
@@ -72,12 +74,16 @@ export default function SalesBills() {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) { setLoadingReport(false); return; }
 
-		// Fetch all OUT (sales) entries for the selected date using bill_date
 		const { data: outEntries, error: outErr } = await supabase
 			.from('stock_ledger')
-			.select('product_id, qty, unit_price, total_taxable, total_gst')
+			.select(`
+        id, product_id, qty, unit_price, total_taxable, total_gst, invoice_id,
+        products(name, gst_rate),
+        invoices(invoice_no)
+      `)
 			.eq('type', 'OUT')
-			.eq('bill_date', reportDate);
+			.eq('bill_date', reportDate)
+			.order('invoice_id');
 
 		if (outErr || !outEntries || outEntries.length === 0) {
 			setDailyReport([]);
@@ -85,80 +91,37 @@ export default function SalesBills() {
 			return;
 		}
 
-		// Get unique product IDs from sales
-		const productIds = [...new Set(outEntries.map(e => e.product_id))];
-
-		// Fetch product names
-		const { data: productsData } = await supabase
-			.from('products')
-			.select('id, name')
-			.in('id', productIds);
-
-		// Fetch all stock_ledger entries for these products (for buy price lookup)
-		const { data: allLedger } = await supabase
-			.from('stock_ledger')
-			.select('product_id, unit_price, qty, type, created_at')
-			.in('product_id', productIds)
-			.order('created_at', { ascending: false });
-
-		// Build a map of product_id -> latest buy price (most recent IN entry)
-		const buyPriceMap: Record<string, number> = {};
-		if (allLedger) {
-			for (const entry of allLedger) {
-				if (entry.type === 'IN' && !(entry.product_id in buyPriceMap)) {
-					buyPriceMap[entry.product_id] = Number(entry.unit_price);
-				}
-			}
-		}
-
-		const productNameMap: Record<string, string> = {};
-		if (productsData) {
-			for (const p of productsData) {
-				productNameMap[p.id] = p.name;
-			}
-		}
-
-		// Use fetchStockVariants — same source as Dashboard — for per-batch remaining stock
 		const allVariants = await fetchStockVariants(supabase);
-		// Map remaining qty by (productId, buyPrice) so each batch row gets its own count
 		const remainingByBatch: Record<string, number> = {};
 		for (const v of allVariants) {
 			const key = `${v.productId}|${v.unitPrice.toFixed(2)}`;
 			remainingByBatch[key] = v.availableQty;
 		}
 
-		// Aggregate today's sales by (product_id, unit_price) — one entry per batch sold
-		// unit_price in the OUT entry is the batch buy price (set by Billing.tsx)
-		const salesAgg: Record<string, { totalQty: number; totalSale: number; totalTax: number; productId: string; buyPrice: number }> = {};
-		for (const entry of outEntries) {
-			const key = `${entry.product_id}|${Number(entry.unit_price).toFixed(2)}`;
-			if (!salesAgg[key]) {
-				salesAgg[key] = { totalQty: 0, totalSale: 0, totalTax: 0, productId: entry.product_id, buyPrice: Number(entry.unit_price) };
-			}
-			salesAgg[key].totalQty += Number(entry.qty);
-			salesAgg[key].totalSale += Number(entry.total_taxable);
-			salesAgg[key].totalTax += Number(entry.total_gst);
-		}
-
-		// Build one row per (product × batch buy price)
-		const rows: DailyReportRow[] = Object.entries(salesAgg).map(([key, agg]) => {
-			const salePrice = agg.totalQty > 0 ? agg.totalSale / agg.totalQty : 0;
+		const rows: DailyReportRow[] = outEntries.map((entry) => {
+			const qty = Number(entry.qty);
+			const buyPrice = Number(entry.unit_price);
+			const gstRate = Number((entry.products as any)?.gst_rate ?? 0);
+			const buyPriceWithTax = buyPrice * (1 + gstRate / 100);
+			const totalSale = Number(entry.total_taxable);
+			const totalTax = Number(entry.total_gst);
+			const grandTotal = totalSale + totalTax;
 			return {
-				rowKey: key,
-				productId: agg.productId,
-				productName: productNameMap[agg.productId] || 'Unknown',
-				buyPrice: agg.buyPrice,
-				salePrice,
-				totalQtySold: agg.totalQty,
-				totalSalePrice: agg.totalSale,
-				totalTax: agg.totalTax,
-				grandTotal: agg.totalSale + agg.totalTax,
-				netProfit: agg.totalSale - (agg.buyPrice * agg.totalQty),
-				remainingStock: remainingByBatch[`${agg.productId}|${agg.buyPrice.toFixed(2)}`] ?? 0
+				rowKey: `${entry.invoice_id}|${entry.product_id}`,
+				invoiceNo: (entry.invoices as any)?.invoice_no ?? 0,
+				productId: entry.product_id,
+				productName: (entry.products as any)?.name ?? 'Unknown',
+				buyPrice,
+				salePrice: qty > 0 ? totalSale / qty : 0,
+				qty,
+				totalSalePrice: totalSale,
+				totalTax,
+				grandTotal,
+				netProfit: totalSale - (buyPrice * qty),
+				grossProfit: grandTotal - (buyPriceWithTax * qty),
+				remainingStock: remainingByBatch[`${entry.product_id}|${buyPrice.toFixed(2)}`] ?? 0,
 			};
 		});
-		// Sort by product name, then by buy price ascending
-		rows.sort((a, b) => a.productName.localeCompare(b.productName) || a.buyPrice - b.buyPrice);
 
 		setDailyReport(rows);
 		setLoadingReport(false);
@@ -282,8 +245,9 @@ export default function SalesBills() {
 		totalTax: acc.totalTax + row.totalTax,
 		totalGrand: acc.totalGrand + row.grandTotal,
 		totalProfit: acc.totalProfit + row.netProfit,
-		totalQty: acc.totalQty + row.totalQtySold,
-	}), { totalSale: 0, totalTax: 0, totalGrand: 0, totalProfit: 0, totalQty: 0 });
+		totalGrossProfit: acc.totalGrossProfit + row.grossProfit,
+		totalQty: acc.totalQty + row.qty,
+	}), { totalSale: 0, totalTax: 0, totalGrand: 0, totalProfit: 0, totalGrossProfit: 0, totalQty: 0 });
 
 	return (
 		<>
@@ -320,6 +284,7 @@ export default function SalesBills() {
 							<Table>
 								<TableHeader>
 									<TableRow>
+										<TableHead>Inv#</TableHead>
 										<TableHead>Item</TableHead>
 										<TableHead className="text-right">Buy Price</TableHead>
 										<TableHead className="text-right">Sale Price</TableHead>
@@ -328,33 +293,41 @@ export default function SalesBills() {
 										<TableHead className="text-right">Tax</TableHead>
 										<TableHead className="text-right">Grand Total</TableHead>
 										<TableHead className="text-right">Net Profit</TableHead>
+										<TableHead className="text-right">Gross Profit</TableHead>
 										<TableHead className="text-right">Remaining</TableHead>
 									</TableRow>
 								</TableHeader>
 								<TableBody>
 									{dailyReport.map(row => (
 										<TableRow key={row.rowKey}>
+											<TableCell className="text-slate-500 text-sm">INV-{row.invoiceNo}</TableCell>
 											<TableCell className="font-semibold">{row.productName}</TableCell>
 											<TableCell className="text-right text-slate-500">₹{row.buyPrice.toFixed(2)}</TableCell>
 											<TableCell className="text-right font-medium">₹{row.salePrice.toFixed(2)}</TableCell>
-											<TableCell className="text-right">{row.totalQtySold % 1 === 0 ? row.totalQtySold : row.totalQtySold.toFixed(2)}</TableCell>
+											<TableCell className="text-right">{row.qty % 1 === 0 ? row.qty : row.qty.toFixed(2)}</TableCell>
 											<TableCell className="text-right">₹{row.totalSalePrice.toFixed(2)}</TableCell>
 											<TableCell className="text-right text-slate-500">₹{row.totalTax.toFixed(2)}</TableCell>
 											<TableCell className="text-right font-semibold">₹{row.grandTotal.toFixed(2)}</TableCell>
 											<TableCell className={`text-right font-bold ${row.netProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
 												₹{row.netProfit.toFixed(2)}
 											</TableCell>
+											<TableCell className={`text-right font-bold ${row.grossProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+												₹{row.grossProfit.toFixed(2)}
+											</TableCell>
 											<TableCell className="text-right">{row.remainingStock % 1 === 0 ? row.remainingStock : row.remainingStock.toFixed(2)}</TableCell>
 										</TableRow>
 									))}
 									<TableRow className="bg-slate-50 font-bold">
-										<TableCell colSpan={3}>TOTAL</TableCell>
+										<TableCell colSpan={4}>TOTAL</TableCell>
 										<TableCell className="text-right">{reportTotals.totalQty.toFixed(2)}</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalSale.toFixed(2)}</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalTax.toFixed(2)}</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalGrand.toFixed(2)}</TableCell>
 										<TableCell className={`text-right ${reportTotals.totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
 											₹{reportTotals.totalProfit.toFixed(2)}
+										</TableCell>
+										<TableCell className={`text-right ${reportTotals.totalGrossProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+											₹{reportTotals.totalGrossProfit.toFixed(2)}
 										</TableCell>
 										<TableCell></TableCell>
 									</TableRow>
@@ -528,6 +501,7 @@ export default function SalesBills() {
 						<table className="w-full border-collapse border border-slate-800 text-sm">
 							<thead className="bg-slate-100">
 								<tr>
+									<th className="border border-slate-800 p-2 text-left">Inv#</th>
 									<th className="border border-slate-800 p-2 text-left">Item</th>
 									<th className="border border-slate-800 p-2 text-right">Buy Price</th>
 									<th className="border border-slate-800 p-2 text-right">Sale Price</th>
@@ -536,32 +510,34 @@ export default function SalesBills() {
 									<th className="border border-slate-800 p-2 text-right">Tax</th>
 									<th className="border border-slate-800 p-2 text-right">Grand Total</th>
 									<th className="border border-slate-800 p-2 text-right">Net Profit</th>
+									<th className="border border-slate-800 p-2 text-right">Gross Profit</th>
 									<th className="border border-slate-800 p-2 text-right">Remaining</th>
 								</tr>
 							</thead>
 							<tbody>
 								{dailyReport.map(row => (
 									<tr key={row.rowKey}>
+										<td className="border border-slate-800 p-2 text-slate-600">INV-{row.invoiceNo}</td>
 										<td className="border border-slate-800 p-2 font-semibold">{row.productName}</td>
 										<td className="border border-slate-800 p-2 text-right">₹{row.buyPrice.toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right">₹{row.salePrice.toFixed(2)}</td>
-										<td className="border border-slate-800 p-2 text-right">{row.totalQtySold % 1 === 0 ? row.totalQtySold : row.totalQtySold.toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right">{row.qty % 1 === 0 ? row.qty : row.qty.toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right">₹{row.totalSalePrice.toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right">₹{row.totalTax.toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right font-semibold">₹{row.grandTotal.toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right font-bold">{row.netProfit >= 0 ? '' : '-'}₹{Math.abs(row.netProfit).toFixed(2)}</td>
+										<td className="border border-slate-800 p-2 text-right font-bold">{row.grossProfit >= 0 ? '' : '-'}₹{Math.abs(row.grossProfit).toFixed(2)}</td>
 										<td className="border border-slate-800 p-2 text-right">{row.remainingStock % 1 === 0 ? row.remainingStock : row.remainingStock.toFixed(2)}</td>
 									</tr>
 								))}
 								<tr className="bg-slate-100 font-bold">
-									<td className="border border-slate-800 p-2">TOTAL</td>
-									<td className="border border-slate-800 p-2"></td>
-									<td className="border border-slate-800 p-2"></td>
+									<td className="border border-slate-800 p-2" colSpan={4}>TOTAL</td>
 									<td className="border border-slate-800 p-2 text-right">{reportTotals.totalQty.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalSale.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalTax.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalGrand.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalProfit.toFixed(2)}</td>
+									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalGrossProfit.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2"></td>
 								</tr>
 							</tbody>
