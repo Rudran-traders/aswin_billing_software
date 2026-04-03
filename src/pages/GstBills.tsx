@@ -51,6 +51,7 @@ export default function GstBills() {
 	const [paymentMode, setPaymentMode] = useState('Cash');
 	const [inclusiveGst, setInclusiveGst] = useState(false);
 	const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>('CGST_SGST');
+	const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
 	const [showCustomerDialog, setShowCustomerDialog] = useState(false);
 	const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(emptyNewCustomer);
 	const [creatingCustomer, setCreatingCustomer] = useState(false);
@@ -207,7 +208,8 @@ export default function GstBills() {
 				p_tax_summary: taxSummary,
 				p_total_amount: totalTaxable + totalGst,
 				p_reference_sales_id: null,
-				p_tax_type: taxType
+				p_tax_type: taxType,
+				p_bill_date: billDate
 			});
 
 			if (rpcError) throw rpcError;
@@ -223,7 +225,8 @@ export default function GstBills() {
 			setLastInvoiceData({
 				invoice: {
 					...newInvoice,
-					invoice_no: newInvoice.gst_invoice_no
+					invoice_no: newInvoice.gst_invoice_no,
+					bill_date: billDate
 				},
 				customer: {
 					name: newInvoice.customer_name,
@@ -368,6 +371,14 @@ export default function GstBills() {
 										<option value="NEFT">NEFT</option>
 										<option value="RTGS">RTGS</option>
 									</select>
+								</div>
+								<div className="space-y-2">
+									<Label>Bill Date</Label>
+									<Input
+										type="date"
+										value={billDate}
+										onChange={(e) => setBillDate(e.target.value)}
+									/>
 								</div>
 							</div>
 						</CardContent>
@@ -595,7 +606,14 @@ export default function GstBills() {
 											<TableRow key={inv.id}>
 												<TableCell>
 													<div className="font-bold text-primary">GST-{inv.gst_invoice_no}</div>
-													<div className="text-xs text-slate-500">{format(new Date(inv.created_at), 'dd MMM yyyy, hh:mm a')}</div>
+													<input
+														type="date"
+														defaultValue={inv.bill_date || inv.created_at?.slice(0, 10)}
+														className="mt-1 text-xs border rounded px-1 py-0.5 text-slate-600 w-32"
+														onChange={async (e) => {
+															await supabase.from('gst_invoices').update({ bill_date: e.target.value }).eq('id', inv.id);
+														}}
+													/>
 												</TableCell>
 												<TableCell>
 													<div className="font-semibold">{inv.customer_name}</div>

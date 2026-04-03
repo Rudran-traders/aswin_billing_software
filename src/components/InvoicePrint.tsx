@@ -88,7 +88,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 															INVOICE NO. : <strong>{invoice.invoice_no}</strong>
 														</td>
 														<td style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
-															Date : <strong>{format(new Date(invoice.created_at), 'dd-MM-yyyy')}</strong>
+															Date : <strong>{format(new Date(invoice.bill_date || invoice.created_at), 'dd-MM-yyyy')}</strong>
 														</td>
 													</tr>
 													<tr>

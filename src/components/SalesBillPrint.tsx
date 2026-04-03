@@ -39,7 +39,7 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 					{customer?.phone && <p>{customer.phone}</p>}
 				</div>
 				<div className="flex-1 text-right pl-1">
-					<p>Date : {format(new Date(invoice.created_at), 'dd-MM-yyyy')}</p>
+					<p>Date : {format(new Date(invoice.bill_date || invoice.created_at), 'dd-MM-yyyy')}</p>
 					<p>Inv : {invoice.invoice_no}</p>
 				</div>
 			</div>

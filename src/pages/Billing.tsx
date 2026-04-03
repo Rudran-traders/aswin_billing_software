@@ -48,6 +48,7 @@ export default function Billing() {
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [inclusiveGst, setInclusiveGst] = useState(false);
   const [taxType, setTaxType] = useState<'CGST_SGST' | 'IGST'>('CGST_SGST');
+  const [billDate, setBillDate] = useState(new Date().toISOString().slice(0, 10));
   const [showCustomerDialog, setShowCustomerDialog] = useState(false);
   const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(emptyNewCustomer);
   const [creatingCustomer, setCreatingCustomer] = useState(false);
@@ -226,7 +227,8 @@ export default function Billing() {
         customer_id: data.customer_id,
         total_taxable: totalTaxable,
         total_gst: totalGst,
-        total_amount: totalTaxable + totalGst
+        total_amount: totalTaxable + totalGst,
+        bill_date: billDate
       }).select().single();
 
       if (invError) throw invError;
@@ -244,7 +246,8 @@ export default function Billing() {
         vehicle_no: "",
         unit_price: batchBuyPrice ?? basePrice,
         total_taxable: taxable,
-        total_gst: gstAmt
+        total_gst: gstAmt,
+        bill_date: billDate
       }));
 
       const { error: stockError } = await supabase.from('stock_ledger').insert(inserts);
@@ -270,7 +273,7 @@ export default function Billing() {
       }));
 
       setLastInvoiceData({
-        invoice: newInvoice,
+        invoice: { ...newInvoice, bill_date: billDate },
         customer: customer,
         items: printItems,
         paymentMode,
@@ -410,6 +413,14 @@ export default function Billing() {
                       IGST (Interstate)
                     </label>
                   </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Bill Date</Label>
+                  <Input
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                  />
                 </div>
               </div>
             </CardContent>
