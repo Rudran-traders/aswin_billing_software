@@ -318,8 +318,7 @@ export default function SalesBills() {
 										</TableRow>
 									))}
 									<TableRow className="bg-slate-50 font-bold">
-										<TableCell colSpan={4}>TOTAL</TableCell>
-										<TableCell className="text-right">{reportTotals.totalQty.toFixed(2)}</TableCell>
+										<TableCell colSpan={5}>TOTAL</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalSale.toFixed(2)}</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalTax.toFixed(2)}</TableCell>
 										<TableCell className="text-right">₹{reportTotals.totalGrand.toFixed(2)}</TableCell>
@@ -531,8 +530,7 @@ export default function SalesBills() {
 									</tr>
 								))}
 								<tr className="bg-slate-100 font-bold">
-									<td className="border border-slate-800 p-2" colSpan={4}>TOTAL</td>
-									<td className="border border-slate-800 p-2 text-right">{reportTotals.totalQty.toFixed(2)}</td>
+									<td className="border border-slate-800 p-2" colSpan={5}>TOTAL</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalSale.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalTax.toFixed(2)}</td>
 									<td className="border border-slate-800 p-2 text-right">₹{reportTotals.totalGrand.toFixed(2)}</td>

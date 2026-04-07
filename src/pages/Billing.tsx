@@ -203,13 +203,13 @@ export default function Billing() {
 
         // Use the selected batch buy price to validate stock availability
         const batchBuyPrice = itemBatchBuyPrices[index];
-        const variant = batchBuyPrice !== undefined
-          ? variants.find(v => v.productId === item.product_id && Math.abs(v.unitPrice - batchBuyPrice) < 0.01)
-          : undefined;
+        if (batchBuyPrice === undefined) {
+          throw new Error(`Please select a purchase batch (buy price) for "${product.name}" before saving.`);
+        }
+        const variant = variants.find(v => v.productId === item.product_id && Math.abs(v.unitPrice - batchBuyPrice) < 0.01);
         const availableQty = variant?.availableQty ?? product.current_stock;
         if (item.qty > availableQty) {
-          const batchLabel = batchBuyPrice !== undefined ? ` (₹${batchBuyPrice} batch)` : '';
-          throw new Error(`Cannot sell ${item.qty} ${product.unit} of ${product.name}${batchLabel}. Only ${availableQty} ${product.unit} available.`);
+          throw new Error(`Cannot sell ${item.qty} ${product.unit} of ${product.name} (₹${batchBuyPrice} batch). Only ${availableQty} ${product.unit} available.`);
         }
 
         // Sale price drives taxable/GST calculation for the invoice
@@ -244,7 +244,7 @@ export default function Billing() {
         qty: item.qty,
         type: 'OUT',
         vehicle_no: "",
-        unit_price: batchBuyPrice ?? basePrice,
+        unit_price: batchBuyPrice,
         total_taxable: taxable,
         total_gst: gstAmt,
         bill_date: billDate
