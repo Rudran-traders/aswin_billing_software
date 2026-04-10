@@ -7,9 +7,10 @@ type SalesBillPrintProps = {
 	customer: any;
 	paymentMode?: string;
 	taxType?: 'IGST' | 'CGST_SGST';
+	ewayBillNo?: string;
 };
 
-export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST' }, ref) => {
+export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', ewayBillNo }, ref) => {
 	if (!invoice) return null;
 
 	const _paymentMode = paymentMode || 'CASH';
@@ -41,6 +42,7 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 				<div className="flex-1 text-right pl-1">
 					<p>Date : {format(new Date(invoice.bill_date || invoice.created_at), 'dd-MM-yyyy')}</p>
 					<p>Inv : {invoice.invoice_no}</p>
+					{ewayBillNo && <p>Eway : {ewayBillNo}</p>}
 				</div>
 			</div>
 

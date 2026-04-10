@@ -9,9 +9,10 @@ type InvoicePrintProps = {
 	paymentMode?: string;
 	taxType?: 'IGST' | 'CGST_SGST';
 	deliveryAddress?: string;
+	ewayBillNo?: string;
 };
 
-export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress }, ref) => {
+export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress, ewayBillNo }, ref) => {
 	if (!invoice) return null;
 
 	const validTotalGst = Number(invoice.total_gst ?? invoice.tax_summary?.total_gst ?? 0);
@@ -41,9 +42,9 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 											Tax Invoice
 										</span>
 									</div>
-									<div style={{ textAlign: 'right', fontSize: '11px', fontWeight: 'bold', width: '33%', color: '#000', textTransform: 'uppercase' }}>
-										Phone : 7395818283<br />
-										Email: rudrantraders46@gmail.com
+									<div style={{ textAlign: 'right', fontSize: '11px', fontWeight: 'bold', width: '33%', color: '#000' }}>
+										PHONE : 7395818283<br />
+										EMAIL: <span style={{ textTransform: 'none' }}>rudrantraders46@gmail.com</span>
 									</div>
 								</div>
 								<h1 style={{ fontSize: '28px', fontWeight: '900', color: '#000', textTransform: 'uppercase', letterSpacing: '2px', margin: '4px 0 6px' }}>
@@ -84,25 +85,28 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 											<table style={{ width: '100%', borderCollapse: 'collapse' }}>
 												<tbody>
 													<tr>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '50%', fontSize: '13px' }}>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '34%', fontSize: '13px' }}>
 															INVOICE NO. : <strong>{invoice.invoice_no}</strong>
 														</td>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '33%', fontSize: '13px' }}>
+															EWAY BILL NO. : <strong>{ewayBillNo || ''}</strong>
+														</td>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '33%', fontSize: '13px' }}>
 															Date : <strong>{format(new Date(invoice.bill_date || invoice.created_at), 'dd-MM-yyyy')}</strong>
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', background: '#f8fafc', fontSize: '13px' }}>
+														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', background: '#f8fafc', fontSize: '13px' }}>
 															Mode of Payment : <strong>{paymentMode || 'CASH / CREDIT'}</strong>
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
+														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
 															Vehicle No. :
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', minHeight: '36px', fontSize: '13px' }}>
+														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', minHeight: '36px', fontSize: '13px' }}>
 															Delivery Address : <strong>{deliveryAddress || ''}</strong>
 														</td>
 													</tr>

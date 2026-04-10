@@ -54,6 +54,7 @@ export default function Billing() {
   const [creatingCustomer, setCreatingCustomer] = useState(false);
   // Maps item index → the buy-price of the selected stock batch (used for stock deduction)
   const [itemBatchBuyPrices, setItemBatchBuyPrices] = useState<Record<number, number>>({});
+  const [ewayBillNo, setEwayBillNo] = useState('');
 
   const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<InvoiceForm>({
     resolver: zodResolver(invoiceSchema) as any,
@@ -287,6 +288,7 @@ export default function Billing() {
         items: [{ product_id: '', unit: 'nos', qty: 0, unit_price: 0 }]
       });
       setItemBatchBuyPrices({});
+      setEwayBillNo('');
       fetchData();
 
     } catch (err: any) {
@@ -296,11 +298,19 @@ export default function Billing() {
     }
   };
 
-  const handlePrint = () => {
-    const originalTitle = document.title;
-    document.title = `Sales_Bill_INV-${lastInvoiceData?.invoice?.invoice_no || 'New'}`;
-    window.print();
-    document.title = originalTitle;
+  const handlePrint = async () => {
+    const entered = prompt('Enter E-way Bill Number (leave blank to skip):') ?? '';
+    const trimmed = entered.trim();
+    if (trimmed) {
+      await supabase.from('invoices').update({ eway_bill_no: trimmed }).eq('id', lastInvoiceData.invoice.id);
+      setEwayBillNo(trimmed);
+    }
+    setTimeout(() => {
+      const originalTitle = document.title;
+      document.title = `Sales_Bill_INV-${lastInvoiceData?.invoice?.invoice_no || 'New'}`;
+      window.print();
+      document.title = originalTitle;
+    }, 50);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent, index: number, field: 'product' | 'unit' | 'qty' | 'price') => {
@@ -510,7 +520,7 @@ export default function Billing() {
                             {/* Step 2 — Batch (buy price) selection */}
                             {item?.product_id && (
                               <select
-                                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm"
+                                className={`mt-1 flex h-9 w-full rounded-md border px-2 py-1 text-sm shadow-sm ${batchBuyPrice === undefined ? 'border-red-400 bg-red-50' : 'border-input bg-background'}`}
                                 value={batchBuyPrice ?? ''}
                                 onChange={(e) => {
                                   const buyPrice = parseFloat(e.target.value);
@@ -655,6 +665,7 @@ export default function Billing() {
             customer={lastInvoiceData.customer}
             paymentMode={lastInvoiceData.paymentMode}
             taxType={lastInvoiceData.taxType}
+            ewayBillNo={ewayBillNo || undefined}
           />
         </div>
       )}

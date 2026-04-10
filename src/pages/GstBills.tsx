@@ -27,6 +27,7 @@ const manualGstSchema = z.object({
 	customer_gstin: z.string().optional(),
 	customer_phone: z.string().optional(),
 	customer_delivery_address: z.string().optional(),
+	eway_bill_no: z.string().optional(),
 	items: z.array(lineItemSchema).min(1, "Add at least one item"),
 });
 
@@ -66,6 +67,7 @@ export default function GstBills() {
 			customer_gstin: '',
 			customer_phone: '',
 			customer_delivery_address: '',
+			eway_bill_no: '',
 			items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0 }]
 		}
 	});
@@ -214,6 +216,11 @@ export default function GstBills() {
 
 			if (rpcError) throw rpcError;
 
+			// Save eway bill number if provided
+			if (data.eway_bill_no?.trim()) {
+				await supabase.from('gst_invoices').update({ eway_bill_no: data.eway_bill_no.trim() }).eq('id', newInvoiceId);
+			}
+
 			const { data: newInvoice, error: fetchError } = await supabase
 				.from('gst_invoices')
 				.select('*')
@@ -226,7 +233,8 @@ export default function GstBills() {
 				invoice: {
 					...newInvoice,
 					invoice_no: newInvoice.gst_invoice_no,
-					bill_date: billDate
+					bill_date: billDate,
+					eway_bill_no: newInvoice.eway_bill_no || ''
 				},
 				customer: {
 					name: newInvoice.customer_name,
@@ -245,6 +253,7 @@ export default function GstBills() {
 				customer_gstin: '',
 				customer_phone: '',
 				customer_delivery_address: '',
+				eway_bill_no: '',
 				items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0 }]
 			});
 
@@ -268,7 +277,8 @@ export default function GstBills() {
 		setLastInvoiceData({
 			invoice: {
 				...inv,
-				invoice_no: inv.gst_invoice_no
+				invoice_no: inv.gst_invoice_no,
+				eway_bill_no: inv.eway_bill_no || ''
 			},
 			customer: {
 				name: inv.customer_name,
@@ -380,6 +390,10 @@ export default function GstBills() {
 										onChange={(e) => setBillDate(e.target.value)}
 									/>
 								</div>
+								<div className="space-y-2">
+									<Label>E-way Bill No. (Optional)</Label>
+									<Input {...register('eway_bill_no')} placeholder="Enter E-way Bill Number" />
+								</div>
 							</div>
 						</CardContent>
 					</Card>
@@ -429,21 +443,20 @@ export default function GstBills() {
 											const price = Number(item?.unit_price) || 0;
 											const gstRate = Number(item?.gst_rate) || 0;
 											const { basePrice, taxable, gstAmt } = computeItemTax(qty, price, gstRate);
-											// Determine if this item's price is locked to a variant
+											// Track selected variant for display purposes (no longer locks price)
 											const selectedVariant = item?.product_name
 												? variants.find(v =>
 													v.productName === item.product_name &&
 													Math.abs(v.unitPrice - price) < 0.01
 												)
 												: undefined;
-											const isPriceLocked = !!selectedVariant;
 
 											return (
 												<TableRow key={field.id}>
 													<TableCell>
 														<select
 															className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm"
-															value={isPriceLocked ? `${selectedVariant!.productId}|${selectedVariant!.unitPrice}` : (watch(`items.${index}.product_name`) || '')}
+															value={selectedVariant ? `${selectedVariant.productId}|${selectedVariant.unitPrice}` : (watch(`items.${index}.product_name`) || '')}
 															onChange={(e) => {
 																const val = e.target.value;
 																if (val === 'CREATE_NEW') {
@@ -475,7 +488,7 @@ export default function GstBills() {
 															}}
 														>
 															<option value="" disabled>Select Product...</option>
-															<optgroup label="── Stock Variants (Price Locked) ──">
+															<optgroup label="── Stock Variants ──">
 																{variants.map(v => (
 																	<option key={`${v.productId}|${v.unitPrice}`} value={`${v.productId}|${v.unitPrice}`}>
 																		{v.productName}{v.dimensions ? ` (${v.dimensions})` : ''} — ₹{v.unitPrice.toFixed(2)}
@@ -515,12 +528,7 @@ export default function GstBills() {
 															type="number"
 															step="0.01"
 															{...register(`items.${index}.unit_price`)}
-															readOnly={isPriceLocked}
-															className={isPriceLocked ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : ''}
 														/>
-														{isPriceLocked && (
-															<p className="text-[10px] text-slate-400 mt-0.5">🔒 Locked</p>
-														)}
 														{inclusiveGst && gstRate > 0 && price > 0 && (
 															<p className="text-[10px] text-slate-500 mt-0.5">Base: ₹{basePrice.toFixed(2)}</p>
 														)}
@@ -614,6 +622,17 @@ export default function GstBills() {
 															await supabase.from('gst_invoices').update({ bill_date: e.target.value }).eq('id', inv.id);
 														}}
 													/>
+													<input
+														type="text"
+														defaultValue={inv.eway_bill_no || ''}
+														placeholder="Eway Bill No."
+														className="mt-1 text-xs border rounded px-1 py-0.5 text-slate-600 w-32 block"
+														onBlur={async (e) => {
+															const val = e.target.value.trim();
+															await supabase.from('gst_invoices').update({ eway_bill_no: val || null }).eq('id', inv.id);
+															inv.eway_bill_no = val;
+														}}
+													/>
 												</TableCell>
 												<TableCell>
 													<div className="font-semibold">{inv.customer_name}</div>
@@ -646,6 +665,7 @@ export default function GstBills() {
 						paymentMode={lastInvoiceData.paymentMode}
 						taxType={lastInvoiceData.taxType}
 						deliveryAddress={lastInvoiceData.deliveryAddress}
+						ewayBillNo={lastInvoiceData.invoice?.eway_bill_no}
 					/>
 				</div>
 			)}
