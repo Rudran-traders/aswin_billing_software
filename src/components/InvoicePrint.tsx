@@ -10,9 +10,10 @@ type InvoicePrintProps = {
 	taxType?: 'IGST' | 'CGST_SGST';
 	deliveryAddress?: string;
 	ewayBillNo?: string;
+	vehicleNo?: string;
 };
 
-export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress, ewayBillNo }, ref) => {
+export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress, ewayBillNo, vehicleNo }, ref) => {
 	if (!invoice) return null;
 
 	const validTotalGst = Number(invoice.total_gst ?? invoice.tax_summary?.total_gst ?? 0);
@@ -102,7 +103,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 													</tr>
 													<tr>
 														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
-															Vehicle No. :
+															Vehicle No. : <strong>{vehicleNo || ''}</strong>
 														</td>
 													</tr>
 													<tr>

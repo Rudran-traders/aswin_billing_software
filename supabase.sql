@@ -171,7 +171,12 @@ CREATE OR REPLACE FUNCTION create_gst_invoice(
     p_tax_summary           JSONB,
     p_total_amount          NUMERIC,
     p_reference_sales_id    UUID    DEFAULT NULL,
-    p_tax_type              TEXT    DEFAULT 'CGST_SGST'
+    p_tax_type              TEXT    DEFAULT 'CGST_SGST',
+    p_delivery_address      TEXT    DEFAULT NULL,
+    p_payment_mode          TEXT    DEFAULT 'Cash',
+    p_vehicle_no            TEXT    DEFAULT NULL,
+    p_bill_date             TEXT    DEFAULT NULL,
+    p_eway_bill_no          TEXT    DEFAULT NULL
 )
 RETURNS UUID AS $$
 DECLARE
@@ -196,7 +201,12 @@ BEGIN
         tax_summary,
         total_amount,
         reference_sales_id,
-        tax_type
+        tax_type,
+        delivery_address,
+        payment_mode,
+        vehicle_no,
+        bill_date,
+        eway_bill_no
     ) VALUES (
         v_user_id,
         v_next_no,
@@ -207,7 +217,12 @@ BEGIN
         p_tax_summary,
         p_total_amount,
         p_reference_sales_id,
-        p_tax_type
+        p_tax_type,
+        p_delivery_address,
+        p_payment_mode,
+        p_vehicle_no,
+        p_bill_date,
+        p_eway_bill_no
     ) RETURNING id INTO v_new_id;
 
     RETURN v_new_id;
