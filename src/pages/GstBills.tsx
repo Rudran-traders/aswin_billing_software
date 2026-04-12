@@ -60,6 +60,7 @@ export default function GstBills() {
 	const [gstInvoices, setGstInvoices] = useState<any[]>([]);
 	const [loadingList, setLoadingList] = useState(true);
 	const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
+	const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
 
 	const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<ManualGstForm>({
 		resolver: zodResolver(manualGstSchema) as any,
@@ -180,6 +181,8 @@ export default function GstBills() {
 
 	function loadInvoiceForEdit(inv: any) {
 		setEditingInvoice(inv);
+		const matchedCust = customers.find(c => c.name === inv.customer_name);
+		setSelectedCustomerId(matchedCust?.id || null);
 		setTaxType(inv.tax_type || 'CGST_SGST');
 		setPaymentMode(inv.payment_mode || 'Cash');
 		setInclusiveGst(false);
@@ -287,6 +290,7 @@ export default function GstBills() {
 				setSuccessMsg(`GST Invoice #${updatedInvoice.gst_invoice_no} updated successfully!`);
 				setEditingInvoice(null);
 				reset(emptyFormDefaults);
+				setSelectedCustomerId(null);
 				fetchGstInvoices();
 			} else {
 				// CREATE new invoice via RPC
@@ -335,7 +339,17 @@ export default function GstBills() {
 
 				setSuccessMsg(`GST Invoice #${newInvoice.gst_invoice_no} generated successfully!`);
 				reset(emptyFormDefaults);
+				setSelectedCustomerId(null);
 				fetchGstInvoices();
+			}
+
+			// Persist delivery address back to partners table so it pre-fills next time
+			if (selectedCustomerId && data.customer_delivery_address) {
+				await supabase.from('partners').update({
+					delivery_address: data.customer_delivery_address,
+				}).eq('id', selectedCustomerId);
+				// Refresh customers list so the new address is available immediately
+				fetchData();
 			}
 
 		} catch (err: any) {
@@ -393,7 +407,7 @@ export default function GstBills() {
 						<span className="font-semibold text-amber-800">
 							Editing GST Invoice #{editingInvoice.gst_invoice_no} — changes will overwrite the saved bill
 						</span>
-						<Button variant="outline" size="sm" onClick={() => { setEditingInvoice(null); reset(emptyFormDefaults); setPaymentMode('Cash'); setTaxType('CGST_SGST'); setBillDate(new Date().toISOString().slice(0, 10)); setInclusiveGst(false); }}>
+						<Button variant="outline" size="sm" onClick={() => { setEditingInvoice(null); reset(emptyFormDefaults); setSelectedCustomerId(null); setPaymentMode('Cash'); setTaxType('CGST_SGST'); setBillDate(new Date().toISOString().slice(0, 10)); setInclusiveGst(false); }}>
 							<X className="h-4 w-4 mr-1" /> Cancel Edit
 						</Button>
 					</div>
@@ -423,6 +437,9 @@ export default function GstBills() {
 													setValue('customer_gstin', cust.gstin || '');
 													setValue('customer_phone', cust.phone || '');
 													setValue('customer_delivery_address', cust.delivery_address || '');
+													setSelectedCustomerId(cust.id);
+												} else {
+													setSelectedCustomerId(null);
 												}
 											}
 										}}

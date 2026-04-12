@@ -80,34 +80,33 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 											<div style={{ marginLeft: '12px', fontWeight: '600', fontSize: '13px' }}>
 												<div>{customer?.name || ''}</div>
 												{customer?.phone && <div>Ph: {customer.phone}</div>}
+												{deliveryAddress && <div style={{ fontWeight: '500', fontSize: '12px', marginTop: '2px' }}>{deliveryAddress}</div>}
 											</div>
 										</td>
 										<td style={{ verticalAlign: 'top', width: '50%' }}>
 											<table style={{ width: '100%', borderCollapse: 'collapse' }}>
 												<tbody>
 													<tr>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '34%', fontSize: '13px' }}>
-															INVOICE NO. : <strong>{invoice.invoice_no}</strong>
-														</td>
-														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '33%', fontSize: '13px' }}>
-															EWAY BILL NO. : <strong>{ewayBillNo || ''}</strong>
+														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '67%', fontSize: '13px' }}>
+															<div>INVOICE NO. : <strong>GST-{invoice.invoice_no}</strong></div>
+															<div style={{ marginTop: '2px' }}>EWAY BILL NO. : <strong>{ewayBillNo || ''}</strong></div>
 														</td>
 														<td style={{ border: '1px solid #1e293b', padding: '6px', width: '33%', fontSize: '13px' }}>
 															Date : <strong>{format(new Date(invoice.bill_date || invoice.created_at), 'dd-MM-yyyy')}</strong>
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', background: '#f8fafc', fontSize: '13px' }}>
+														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', background: '#f8fafc', fontSize: '13px' }}>
 															Mode of Payment : <strong>{paymentMode || 'CASH / CREDIT'}</strong>
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
+														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', fontSize: '13px' }}>
 															Vehicle No. : <strong>{vehicleNo || ''}</strong>
 														</td>
 													</tr>
 													<tr>
-														<td colSpan={3} style={{ border: '1px solid #1e293b', padding: '6px', minHeight: '36px', fontSize: '13px' }}>
+														<td colSpan={2} style={{ border: '1px solid #1e293b', padding: '6px', minHeight: '36px', fontSize: '13px' }}>
 															Delivery Address : <strong>{deliveryAddress || ''}</strong>
 														</td>
 													</tr>
