@@ -2,33 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { supabase, type Product, type Partner, type StockVariant } from '@/lib/supabase';
-import { UNIT_OPTIONS, fetchStockVariants } from '@/lib/utils';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { supabase, type Partner } from '@/lib/supabase';
+import type { GstStockEntry } from '@/pages/GstStockIn';
+import { UNIT_OPTIONS } from '@/lib/utils';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Plus, Trash2, Printer, FileText, X, Pencil } from 'lucide-react';
+import { Loader2, Plus, Trash2, Printer, FileText, X } from 'lucide-react';
 import { InvoicePrint } from '@/components/InvoicePrint';
 
 const lineItemSchema = z.object({
-	product_name: z.string().min(1, "Required"),
-	hsn_code: z.string().default('0000'),
-	gst_rate: z.coerce.number().min(0, "Min 0"),
-	unit: z.string().min(1, "Required"),
-	qty: z.coerce.number().min(0.01, "Min 0.01"),
-	unit_price: z.coerce.number().min(0, "Min 0"),
+	product_name: z.string().optional(),
+	hsn_code: z.string().optional(),
+	gst_rate: z.coerce.number().optional().default(0),
+	unit: z.string().optional(),
+	qty: z.coerce.number().optional().default(0),
+	unit_price: z.coerce.number().optional().default(0),
+	stock_id: z.string().optional(),
 });
 
 const manualGstSchema = z.object({
-	customer_name: z.string().min(1, "Customer Name required"),
+	customer_name: z.string().optional(),
 	customer_gstin: z.string().optional(),
 	customer_phone: z.string().optional(),
 	customer_delivery_address: z.string().optional(),
 	eway_bill_no: z.string().optional(),
 	vehicle_no: z.string().optional(),
-	items: z.array(lineItemSchema).min(1, "Add at least one item"),
+	items: z.array(lineItemSchema).optional().default([]),
 });
 
 type ManualGstForm = z.infer<typeof manualGstSchema>;
@@ -43,8 +45,7 @@ type NewCustomerForm = {
 const emptyNewCustomer: NewCustomerForm = { name: '', phone: '', gstin: '', delivery_address: '' };
 
 export default function GstBills() {
-	const [products, setProducts] = useState<Product[]>([]);
-	const [variants, setVariants] = useState<StockVariant[]>([]);
+
 	const [customers, setCustomers] = useState<Partner[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [successMsg, setSuccessMsg] = useState('');
@@ -57,10 +58,9 @@ export default function GstBills() {
 	const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(emptyNewCustomer);
 	const [creatingCustomer, setCreatingCustomer] = useState(false);
 
-	const [gstInvoices, setGstInvoices] = useState<any[]>([]);
-	const [loadingList, setLoadingList] = useState(true);
 	const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
 	const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+	const [gstStock, setGstStock] = useState<GstStockEntry[]>([]);
 
 	const { register, control, handleSubmit, watch, setValue, reset, formState: { errors } } = useForm<ManualGstForm>({
 		resolver: zodResolver(manualGstSchema) as any,
@@ -71,7 +71,7 @@ export default function GstBills() {
 			customer_delivery_address: '',
 			eway_bill_no: '',
 			vehicle_no: '',
-			items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0 }]
+			items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0, stock_id: '' }]
 		}
 	});
 
@@ -82,39 +82,27 @@ export default function GstBills() {
 
 	const watchedItems = watch("items");
 	useEffect(() => {
-		fetchData();
-		fetchGstInvoices();
+		fetchCustomers();
+		fetchGstStock();
 	}, []);
 
-	async function fetchGstInvoices() {
-		setLoadingList(true);
+	async function fetchGstStock() {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) return;
-
-		const { data, error } = await supabase
-			.from('gst_invoices')
+		const { data } = await supabase
+			.from('gst_stock')
 			.select('*')
-			.order('gst_invoice_no', { ascending: false });
-
-		if (!error && data) {
-			setGstInvoices(data);
-		}
-		setLoadingList(false);
+			.gt('remaining_qty', 0)
+			.order('product_name', { ascending: true });
+		if (data) setGstStock(data);
 	}
 
-	async function fetchData() {
+	async function fetchCustomers() {
 		const { data: { user } } = await supabase.auth.getUser();
 		if (!user) return;
 
-		const [prodRes, custRes, variantData] = await Promise.all([
-			supabase.from('products').select('*').order('name', { ascending: true }),
-			supabase.from('partners').select('*').eq('type', 'Customer'),
-			fetchStockVariants(supabase)
-		]);
-
-		if (prodRes.data) setProducts(prodRes.data);
-		if (custRes.data) setCustomers(custRes.data);
-		setVariants(variantData);
+		const { data } = await supabase.from('partners').select('*').eq('type', 'Customer');
+		if (data) setCustomers(data);
 	}
 
 	function computeItemTax(qty: number, unitPrice: number, gstRate: number) {
@@ -158,7 +146,7 @@ export default function GstBills() {
 		if (error) {
 			alert('Error creating customer: ' + error.message);
 		} else if (data) {
-			await fetchData();
+			await fetchCustomers();
 			setValue('customer_name', data.name);
 			setValue('customer_gstin', data.gstin || '');
 			setValue('customer_phone', data.phone || '');
@@ -176,7 +164,7 @@ export default function GstBills() {
 		customer_delivery_address: '',
 		eway_bill_no: '',
 		vehicle_no: '',
-		items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0 }]
+		items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0, stock_id: '' }]
 	};
 
 	function loadInvoiceForEdit(inv: any) {
@@ -291,7 +279,6 @@ export default function GstBills() {
 				setEditingInvoice(null);
 				reset(emptyFormDefaults);
 				setSelectedCustomerId(null);
-				fetchGstInvoices();
 			} else {
 				// CREATE new invoice via RPC
 				const { data: newInvoiceId, error: rpcError } = await supabase.rpc('create_gst_invoice', {
@@ -340,7 +327,19 @@ export default function GstBills() {
 				setSuccessMsg(`GST Invoice #${newInvoice.gst_invoice_no} generated successfully!`);
 				reset(emptyFormDefaults);
 				setSelectedCustomerId(null);
-				fetchGstInvoices();
+
+				// Deduct stock for new invoice
+				for (const item of data.items) {
+					if (item.stock_id) {
+						const stockItem = gstStock.find(s => s.id === item.stock_id);
+						if (stockItem) {
+							await supabase.from('gst_stock').update({
+								remaining_qty: stockItem.remaining_qty - item.qty
+							}).eq('id', item.stock_id);
+						}
+					}
+				}
+				fetchGstStock();
 			}
 
 			// Persist delivery address back to partners table so it pre-fills next time
@@ -349,7 +348,7 @@ export default function GstBills() {
 					delivery_address: data.customer_delivery_address,
 				}).eq('id', selectedCustomerId);
 				// Refresh customers list so the new address is available immediately
-				fetchData();
+				fetchCustomers();
 			}
 
 		} catch (err: any) {
@@ -366,46 +365,24 @@ export default function GstBills() {
 		document.title = originalTitle;
 	};
 
-	const handlePrintOldInvoice = (inv: any) => {
-		setLastInvoiceData({
-			invoice: {
-				...inv,
-				invoice_no: inv.gst_invoice_no,
-			},
-			customer: {
-				name: inv.customer_name,
-				gstin: inv.customer_gstin,
-				phone: inv.customer_phone
-			},
-			items: inv.item_snapshot_json,
-			paymentMode: inv.payment_mode || 'CASH',
-			taxType: inv.tax_type || 'CGST_SGST',
-			deliveryAddress: inv.delivery_address || '',
-			vehicleNo: inv.vehicle_no || '',
-		});
-
-		setTimeout(() => {
-			const originalTitle = document.title;
-			document.title = `GST_Invoice_GST-${inv.gst_invoice_no}`;
-			window.print();
-			document.title = originalTitle;
-		}, 100);
-	};
-
 	const customerOptions = customers.map(c => ({ value: c.id, label: c.name, customer: c }));
 
 	return (
 		<>
-			<div className="space-y-8 print:hidden">
-				<div>
+			<div className="print:hidden">
+				<div className="mb-6">
 					<h1 className="text-3xl font-bold tracking-tight">Manual GST Bills</h1>
 					<p className="text-muted-foreground mt-2">Create independent GST invoices without affecting inventory.</p>
 				</div>
 
+				<div className="flex gap-6 items-start">
+					{/* Left: Bill Form */}
+					<div className="flex-1 min-w-0 space-y-6">
+
 				{editingInvoice && (
 					<div className="flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
 						<span className="font-semibold text-amber-800">
-							Editing GST Invoice #{editingInvoice.gst_invoice_no} — changes will overwrite the saved bill
+							Editing GST Invoice #{editingInvoice.gst_invoice_no} ₹ changes will overwrite the saved bill
 						</span>
 						<Button variant="outline" size="sm" onClick={() => { setEditingInvoice(null); reset(emptyFormDefaults); setSelectedCustomerId(null); setPaymentMode('Cash'); setTaxType('CGST_SGST'); setBillDate(new Date().toISOString().slice(0, 10)); setInclusiveGst(false); }}>
 							<X className="h-4 w-4 mr-1" /> Cancel Edit
@@ -452,12 +429,14 @@ export default function GstBills() {
 									{errors.customer_name && <p className="text-sm text-red-500">{errors.customer_name.message}</p>}
 								</div>
 								<div className="space-y-2">
-									<Label>GSTIN (Optional)</Label>
+									<Label>GSTIN</Label>
 									<Input {...register('customer_gstin')} placeholder="Enter GSTIN" />
+									{errors.customer_gstin && <p className="text-sm text-red-500">{errors.customer_gstin.message}</p>}
 								</div>
 								<div className="space-y-2">
-									<Label>Phone (Optional)</Label>
+									<Label>Phone</Label>
 									<Input {...register('customer_phone')} placeholder="Enter Phone Number" />
+									{errors.customer_phone && <p className="text-sm text-red-500">{errors.customer_phone.message}</p>}
 								</div>
 								<div className="space-y-2">
 									<Label>Delivery Address</Label>
@@ -498,11 +477,12 @@ export default function GstBills() {
 									/>
 								</div>
 								<div className="space-y-2">
-									<Label>E-way Bill No. (Optional)</Label>
+									<Label>E-way Bill No.</Label>
 									<Input {...register('eway_bill_no')} placeholder="Enter E-way Bill Number" />
+									{errors.eway_bill_no && <p className="text-sm text-red-500">{errors.eway_bill_no.message}</p>}
 								</div>
 								<div className="space-y-2">
-									<Label>Vehicle No. (Optional)</Label>
+									<Label>Vehicle No.</Label>
 									<Input {...register('vehicle_no')} placeholder="e.g. TN32 AB 1234" />
 								</div>
 							</div>
@@ -535,12 +515,12 @@ export default function GstBills() {
 								<Table>
 									<TableHeader>
 										<TableRow>
-											<TableHead className="w-[200px]">Product Name</TableHead>
-											<TableHead className="w-[80px]">HSN</TableHead>
-											<TableHead className="w-[80px]">GST %</TableHead>
-											<TableHead className="w-[100px]">Unit</TableHead>
-											<TableHead className="w-[80px]">Qty</TableHead>
-											<TableHead className="w-[100px]">{inclusiveGst ? 'MRP' : 'Price'}</TableHead>
+											<TableHead className="w-[280px]">Product Name</TableHead>
+											<TableHead className="w-[100px]">HSN</TableHead>
+											<TableHead className="w-[90px]">GST %</TableHead>
+											<TableHead className="w-[120px]">Unit</TableHead>
+											<TableHead className="w-[100px]">Qty</TableHead>
+											<TableHead className="w-[120px]">{inclusiveGst ? 'MRP' : 'Price'}</TableHead>
 											<TableHead className="w-[100px]">Taxable</TableHead>
 											<TableHead className="w-[100px]">GST Amt</TableHead>
 											<TableHead className="w-[100px]">Total</TableHead>
@@ -554,72 +534,42 @@ export default function GstBills() {
 											const price = Number(item?.unit_price) || 0;
 											const gstRate = Number(item?.gst_rate) || 0;
 											const { basePrice, taxable, gstAmt } = computeItemTax(qty, price, gstRate);
-											// Track selected variant for display purposes (no longer locks price)
-											const selectedVariant = item?.product_name
-												? variants.find(v =>
-													v.productName === item.product_name &&
-													Math.abs(v.unitPrice - price) < 0.01
-												)
-												: undefined;
 
 											return (
 												<TableRow key={field.id}>
 													<TableCell>
 														<select
 															className="flex h-10 w-full rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm"
-															value={selectedVariant ? `${selectedVariant.productId}|${selectedVariant.unitPrice}` : (watch(`items.${index}.product_name`) || '')}
+															value={watch(`items.${index}.stock_id`) || ''}
 															onChange={(e) => {
-																const val = e.target.value;
-																if (val === 'CREATE_NEW') {
-																	const name = prompt('Enter product name:');
-																	if (name && name.trim()) setValue(`items.${index}.product_name`, name.trim());
-																} else if (val.includes('|')) {
-																	// Variant selected — compound key
-																	const pipeIdx = val.lastIndexOf('|');
-																	const productId = val.substring(0, pipeIdx);
-																	const priceStr = val.substring(pipeIdx + 1);
-																	const variant = variants.find(v => v.productId === productId && Math.abs(v.unitPrice - parseFloat(priceStr)) < 0.01);
-																	if (variant) {
-																		setValue(`items.${index}.product_name`, variant.productName);
-																		setValue(`items.${index}.hsn_code`, variant.hsnCode || '0000');
-																		setValue(`items.${index}.gst_rate`, variant.gstRate || 18);
-																		setValue(`items.${index}.unit`, variant.unit || 'nos');
-																		setValue(`items.${index}.unit_price`, variant.unitPrice);
-																	}
-																} else {
-																	// Plain product name (no variant price lock)
-																	setValue(`items.${index}.product_name`, val);
-																	const prod = products.find(p => p.name === val);
-																	if (prod) {
-																		setValue(`items.${index}.hsn_code`, prod.hsn_code || '0000');
-																		setValue(`items.${index}.gst_rate`, prod.gst_rate || 18);
-																		setValue(`items.${index}.unit`, prod.unit || 'nos');
-																	}
+																const stockId = e.target.value;
+																const stockItem = gstStock.find(s => s.id === stockId);
+																if (stockItem) {
+																	setValue(`items.${index}.stock_id`, stockId);
+																	setValue(`items.${index}.product_name`, stockItem.product_name);
+																	setValue(`items.${index}.hsn_code`, stockItem.hsn_code);
+																	setValue(`items.${index}.gst_rate`, stockItem.gst_rate);
+																	setValue(`items.${index}.unit`, stockItem.unit);
+																	setValue(`items.${index}.unit_price`, stockItem.unit_price);
 																}
 															}}
 														>
-															<option value="" disabled>Select Product...</option>
-															<optgroup label="── Stock Variants ──">
-																{variants.map(v => (
-																	<option key={`${v.productId}|${v.unitPrice}`} value={`${v.productId}|${v.unitPrice}`}>
-																		{v.productName}{v.dimensions ? ` (${v.dimensions})` : ''} — ₹{v.unitPrice.toFixed(2)}
-																	</option>
-																))}
-															</optgroup>
-															<optgroup label="── Products (Name Only) ──">
-																{products.map(p => <option key={p.id} value={p.name}>{p.name}{p.dimensions ? ` (${p.dimensions})` : ''}</option>)}
-															</optgroup>
-															<option value="CREATE_NEW" className="font-bold text-primary">+ Enter Custom Name</option>
+															<option value="" disabled>Select Stock Item...</option>
+															{gstStock.map(s => (
+																<option key={s.id} value={s.id}>
+																	{s.product_name} — ₹{Number(s.unit_price).toFixed(2)} (Available: {Number(s.remaining_qty).toFixed(2)} {s.unit})
+																</option>
+															))}
 														</select>
 														{errors.items?.[index]?.product_name && (
 															<p className="text-xs text-red-500 mt-1">Required</p>
 														)}
 													</TableCell>
 													<TableCell>
-														<Input {...register(`items.${index}.hsn_code`)} placeholder="0000" />
+														<Input className="min-w-[70px] px-2" {...register(`items.${index}.hsn_code`)} placeholder="0000" />
 													</TableCell>
 													<TableCell>
-														<Input type="number" {...register(`items.${index}.gst_rate`)} />
+														<Input className="min-w-[70px] px-2" type="number" {...register(`items.${index}.gst_rate`)} />
 													</TableCell>
 													<TableCell>
 														<select
@@ -632,10 +582,11 @@ export default function GstBills() {
 														</select>
 													</TableCell>
 													<TableCell>
-														<Input type="number" step="0.01" {...register(`items.${index}.qty`)} />
+														<Input className="min-w-[70px] px-2" type="number" step="0.01" {...register(`items.${index}.qty`)} />
 													</TableCell>
 													<TableCell>
 														<Input
+															className="min-w-[80px] px-2"
 															type="number"
 															step="0.01"
 															{...register(`items.${index}.unit_price`)}
@@ -696,65 +647,50 @@ export default function GstBills() {
 					</div>
 				</form>
 
-				<Card>
-					<CardHeader>
-						<CardTitle>GST Invoices Ledger</CardTitle>
-						<CardDescription>View all generated GST Invoices (CTA or Manual)</CardDescription>
-					</CardHeader>
-					<CardContent>
-						{loadingList ? (
-							<div className="text-center py-4">Loading...</div>
-						) : gstInvoices.length === 0 ? (
-							<div className="text-center py-8 text-slate-500">No GST Invoices generated yet.</div>
-						) : (
-							<Table>
-								<TableHeader>
-									<TableRow>
-										<TableHead>Invoice No / Date</TableHead>
-										<TableHead>Customer</TableHead>
-										<TableHead className="text-right">Taxable</TableHead>
-										<TableHead className="text-right">GST</TableHead>
-										<TableHead className="text-right">Total Amount</TableHead>
-										<TableHead className="text-right">Action</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{gstInvoices.map((inv) => {
-										const taxSum = inv.tax_summary || { total_taxable: 0, total_gst: 0 };
-										return (
-											<TableRow key={inv.id}>
-												<TableCell>
-													<div className="font-bold text-primary">GST-{inv.gst_invoice_no}</div>
-													<div className="text-xs text-slate-500 mt-0.5">{inv.bill_date || inv.created_at?.slice(0, 10)}</div>
-													{inv.eway_bill_no && <div className="text-xs text-slate-400 mt-0.5">Eway: {inv.eway_bill_no}</div>}
-												</TableCell>
-												<TableCell>
-													<div className="font-semibold">{inv.customer_name}</div>
-													{inv.customer_gstin && <div className="text-xs text-slate-500">GSTIN: {inv.customer_gstin}</div>}
-													{inv.vehicle_no && <div className="text-xs text-slate-400">Vehicle: {inv.vehicle_no}</div>}
-												</TableCell>
-												<TableCell className="text-right">₹{Number(taxSum.total_taxable).toFixed(2)}</TableCell>
-												<TableCell className="text-right">₹{Number(taxSum.total_gst).toFixed(2)}</TableCell>
-												<TableCell className="text-right font-bold">₹{Number(inv.total_amount).toFixed(2)}</TableCell>
-												<TableCell className="text-right">
-													<div className="flex justify-end gap-2">
-														<Button variant="outline" size="sm" onClick={() => loadInvoiceForEdit(inv)}>
-															<Pencil className="w-4 h-4 mr-1" /> Edit
-														</Button>
-														<Button variant="outline" size="sm" onClick={() => handlePrintOldInvoice(inv)}>
-															<Printer className="w-4 h-4 mr-1" /> Print
-														</Button>
+					</div>{/* closes flex-1 left column */}
+
+					{/* Right: Read-only Inventory Panel */}
+					<div className="w-72 shrink-0 sticky top-4">
+						<Card>
+							<CardHeader className="pb-2">
+								<CardTitle className="text-base">Available Stock</CardTitle>
+							</CardHeader>
+							<CardContent className="p-0">
+								<div className="overflow-y-auto max-h-[calc(100vh-140px)]">
+									{gstStock.length === 0 ? (
+										<p className="text-sm text-slate-500 p-4">No stock available.</p>
+									) : (
+										(() => {
+											const groups: Record<string, GstStockEntry[]> = {};
+											gstStock.forEach(s => {
+												const key = s.eway_bill_no || 'No Eway Bill';
+												if (!groups[key]) groups[key] = [];
+												groups[key].push(s);
+											});
+											return Object.entries(groups).map(([ewayNo, items]) => (
+												<div key={ewayNo} className="border-b last:border-0">
+													<div className="px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-500 font-mono">
+														{ewayNo}
 													</div>
-												</TableCell>
-											</TableRow>
-										)
-									})}
-								</TableBody>
-							</Table>
-						)}
-					</CardContent>
-				</Card>
-			</div>
+													{items.map(s => (
+														<div key={s.id} className="px-3 py-2 text-sm border-t first:border-0">
+															<div className="font-medium text-slate-800">{s.product_name}</div>
+															<div className="text-xs text-slate-500 flex justify-between mt-0.5">
+																<span>₹{Number(s.unit_price).toFixed(2)}</span>
+																<span className="text-green-700 font-semibold">{Number(s.remaining_qty).toFixed(2)} {s.unit}</span>
+															</div>
+														</div>
+													))}
+												</div>
+											));
+										})()
+									)}
+								</div>
+							</CardContent>
+						</Card>
+					</div>
+				</div>{/* closes flex gap-6 */}
+			</div>{/* closes print:hidden */}
 
 			{lastInvoiceData && (
 				<div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
