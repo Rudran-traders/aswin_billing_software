@@ -105,3 +105,8 @@ export function numberToWords(num: number): string {
 
   return 'Rupees ' + words.trim() + ' Only';
 }
+
+
+export function invoiceNumberToWords(num: number): string {
+  return numberToWords(num).replace(/^Rupees /, 'INR ');
+}
