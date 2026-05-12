@@ -78,6 +78,7 @@ export default function GstReport() {
       document.title = `GST_Invoice_GST-${inv.gst_invoice_no}`;
       window.print();
       document.title = originalTitle;
+      setLastInvoiceData(null);
     }, 100);
   }
 
@@ -194,6 +195,7 @@ export default function GstReport() {
   };
 
   const handlePrint = () => {
+    setLastInvoiceData(null);
     const originalTitle = document.title;
     document.title = `GST_Report_${MONTHS[month - 1]}_${year}`;
     window.print();
