@@ -1,6 +1,6 @@
 import React from 'react';
 import { format } from 'date-fns';
-import { numberToWords } from '@/lib/utils';
+import { numberToWords, invoiceNumberToWords } from '@/lib/utils';
 
 type InvoicePrintProps = {
 	invoice: any;
@@ -21,6 +21,40 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 	const totalAmount = Number(invoice.total_amount);
 	const roundedAmount = Math.round(totalAmount);
 	const roundOff = roundedAmount - totalAmount;
+
+	// CGST / SGST split
+	const cgst = taxType === 'IGST' ? 0 : validTotalGst / 2;
+	const sgst = taxType === 'IGST' ? 0 : validTotalGst / 2;
+	const igst = taxType === 'IGST' ? validTotalGst : 0;
+
+	// HSN/SAC aggregation for summary table
+	type HsnRow = { hsn: string; taxable: number; gstRate: number; cgst: number; sgst: number; igst: number };
+	const hsnMap: Record<string, HsnRow> = {};
+	for (const item of items) {
+		const hsn: string = item.products?.hsn_code ?? '';
+		const gstRate: number = Number(item.products?.gst_rate ?? 0);
+		const taxable: number = Number(item.total_taxable ?? 0);
+		const itemGst: number = Number(item.total_gst ?? 0);
+		if (!hsnMap[hsn]) {
+			hsnMap[hsn] = { hsn, taxable: 0, gstRate, cgst: 0, sgst: 0, igst: 0 };
+		}
+		hsnMap[hsn].taxable += taxable;
+		if (taxType === 'IGST') {
+			hsnMap[hsn].igst += itemGst;
+		} else {
+			hsnMap[hsn].cgst += itemGst / 2;
+			hsnMap[hsn].sgst += itemGst / 2;
+		}
+	}
+	const hsnRows = Object.values(hsnMap);
+
+	// Total qty (for items table footer)
+	const totalQty = items.reduce((sum, item) => sum + Number(item.qty ?? 0), 0);
+	const qtyUnit = items[0]?.products?.unit ?? '';
+
+	// Amount in words (INR prefix, rounded)
+	const amountWords = invoiceNumberToWords(roundedAmount);
+	const taxWords = invoiceNumberToWords(Math.round(validTotalGst));
 
 	return (
 		<div ref={ref} className="bg-white text-black font-sans w-full max-w-[210mm] mx-auto box-border" style={{ fontSize: '13px' }}>
