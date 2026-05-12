@@ -39,7 +39,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 	type HsnRow = { hsn: string; taxable: number; gstRate: number; cgst: number; sgst: number; igst: number };
 	const hsnMap: Record<string, HsnRow> = {};
 	for (const item of items) {
-		const hsn: string = item.products?.hsn_code ?? '';
+		const hsn: string = item.products?.hsn_code || 'NO-HSN';
 		const gstRate: number = Number(item.products?.gst_rate ?? 0);
 		const taxable: number = Number(item.total_taxable ?? 0);
 		const itemGst: number = Number(item.total_gst ?? 0);
@@ -313,7 +313,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
                     <td colSpan={3} style={tdStyle({ fontWeight: 'bold' })}>Total</td>
                     <td style={tdStyle({ textAlign: 'center', fontWeight: 'bold' })}>{totalQty} {qtyUnit}</td>
                     <td colSpan={3} style={tdStyle({})}></td>
-                    <td style={tdStyle({ textAlign: 'right', fontWeight: 'bold' })}>&#8377; {roundedAmount.toFixed(2)}</td>
+                    <td style={tdStyle({ textAlign: 'right', fontWeight: 'bold' })}>&#8377; {roundedAmount.toLocaleString('en-IN')}</td>
                   </tr>
                 </tfoot>
               </table>
