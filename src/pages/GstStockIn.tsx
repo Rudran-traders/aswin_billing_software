@@ -63,16 +63,18 @@ const defaultItem = {
   unit_price: 0,
 };
 
-const defaultValues: GstStockForm = {
-  supplier_name: '',
-  supplier_gstin: '',
-  supplier_phone: '',
-  eway_bill_no: '',
-  delivery_address: '',
-  vehicle_no: '',
-  bill_date: new Date().toISOString().slice(0, 10),
-  items: [{ ...defaultItem }],
-};
+function getDefaultValues(): GstStockForm {
+  return {
+    supplier_name: '',
+    supplier_gstin: '',
+    supplier_phone: '',
+    eway_bill_no: '',
+    delivery_address: '',
+    vehicle_no: '',
+    bill_date: new Date().toISOString().slice(0, 10),
+    items: [{ ...defaultItem }],
+  };
+}
 
 export default function GstStockIn() {
   const [loading, setLoading] = useState(false);
@@ -83,7 +85,7 @@ export default function GstStockIn() {
 
   const { register, handleSubmit, control, reset, formState: { errors } } = useForm<GstStockForm>({
     resolver: zodResolver(gstStockSchema) as any,
-    defaultValues,
+    defaultValues: getDefaultValues(),
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
@@ -94,14 +96,20 @@ export default function GstStockIn() {
 
   async function fetchStockEntries() {
     setLoadingList(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { data, error } = await supabase
-      .from('gst_stock')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (!error && data) setStockEntries(data);
-    setLoadingList(false);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setLoadingList(false);
+        return;
+      }
+      const { data, error } = await supabase
+        .from('gst_stock')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (!error && data) setStockEntries(data);
+    } finally {
+      setLoadingList(false);
+    }
   }
 
   const onSubmit = async (data: GstStockForm) => {
@@ -152,10 +160,11 @@ export default function GstStockIn() {
       if (error) throw error;
 
       setSuccessMsg(`GST Stock bill added — ${rows.length} product${rows.length > 1 ? 's' : ''} recorded.`);
-      reset(defaultValues);
-      fetchStockEntries();
-    } catch (err: any) {
-      alert('Error adding GST stock: ' + err.message);
+      reset(getDefaultValues());
+      fetchStockEntries().catch(console.error);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert('Error adding GST stock: ' + msg);
     } finally {
       setLoading(false);
     }
