@@ -58,7 +58,6 @@ export default function GstBills() {
 	const [newCustomer, setNewCustomer] = useState<NewCustomerForm>(emptyNewCustomer);
 	const [creatingCustomer, setCreatingCustomer] = useState(false);
 
-	const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
 	const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
 	const [gstStock, setGstStock] = useState<GstStockEntry[]>([]);
 
@@ -157,43 +156,6 @@ export default function GstBills() {
 		setCreatingCustomer(false);
 	};
 
-	const emptyFormDefaults = {
-		customer_name: '',
-		customer_gstin: '',
-		customer_phone: '',
-		customer_delivery_address: '',
-		eway_bill_no: '',
-		vehicle_no: '',
-		items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0, stock_id: '' }]
-	};
-
-	function loadInvoiceForEdit(inv: any) {
-		setEditingInvoice(inv);
-		const matchedCust = customers.find(c => c.name === inv.customer_name);
-		setSelectedCustomerId(matchedCust?.id || null);
-		setTaxType(inv.tax_type || 'CGST_SGST');
-		setPaymentMode(inv.payment_mode || 'Cash');
-		setInclusiveGst(false);
-		setBillDate(inv.bill_date?.slice(0, 10) || new Date().toISOString().slice(0, 10));
-		reset({
-			customer_name: inv.customer_name || '',
-			customer_gstin: inv.customer_gstin || '',
-			customer_phone: inv.customer_phone || '',
-			customer_delivery_address: inv.delivery_address || '',
-			eway_bill_no: inv.eway_bill_no || '',
-			vehicle_no: inv.vehicle_no || '',
-			items: (inv.item_snapshot_json || []).map((item: any) => ({
-				product_name: item.products?.name || '',
-				hsn_code: item.products?.hsn_code || '0000',
-				gst_rate: item.products?.gst_rate ?? 18,
-				unit: item.products?.unit || 'nos',
-				qty: item.qty,
-				unit_price: item.unit_price,
-			}))
-		});
-		window.scrollTo({ top: 0, behavior: 'smooth' });
-	}
-
 	const onSubmit = async (data: ManualGstForm) => {
 		setLoading(true);
 		setSuccessMsg('');
@@ -231,116 +193,74 @@ export default function GstBills() {
 				total_gst: totalGst
 			};
 
-			if (editingInvoice) {
-				// UPDATE existing invoice
-				const { error: updateError } = await supabase.from('gst_invoices').update({
-					customer_name: data.customer_name,
-					customer_gstin: data.customer_gstin || null,
-					customer_phone: data.customer_phone || null,
-					delivery_address: data.customer_delivery_address || null,
-					payment_mode: paymentMode,
-					vehicle_no: data.vehicle_no || null,
-					bill_date: billDate,
-					eway_bill_no: data.eway_bill_no || null,
-					tax_type: taxType,
-					item_snapshot_json: printItems,
-					tax_summary: taxSummary,
-					total_amount: totalTaxable + totalGst,
-				}).eq('id', editingInvoice.id);
+			// CREATE new invoice via RPC
+			const { data: newInvoiceId, error: rpcError } = await supabase.rpc('create_gst_invoice', {
+				p_customer_name: data.customer_name,
+				p_customer_gstin: data.customer_gstin || null,
+				p_customer_phone: data.customer_phone || null,
+				p_item_snapshot_json: printItems,
+				p_tax_summary: taxSummary,
+				p_total_amount: totalTaxable + totalGst,
+				p_reference_sales_id: null,
+				p_tax_type: taxType,
+				p_delivery_address: data.customer_delivery_address || null,
+				p_payment_mode: paymentMode,
+				p_vehicle_no: data.vehicle_no || null,
+				p_bill_date: billDate,
+				p_eway_bill_no: data.eway_bill_no || null,
+			});
 
-				if (updateError) throw updateError;
+			if (rpcError) throw rpcError;
 
-				const { data: updatedInvoice, error: fetchError } = await supabase
-					.from('gst_invoices')
-					.select('*')
-					.eq('id', editingInvoice.id)
-					.single();
+			const { data: newInvoice, error: fetchError } = await supabase
+				.from('gst_invoices')
+				.select('*')
+				.eq('id', newInvoiceId)
+				.single();
 
-				if (fetchError) throw fetchError;
+			if (fetchError) throw fetchError;
 
-				setLastInvoiceData({
-					invoice: {
-						...updatedInvoice,
-						invoice_no: updatedInvoice.gst_invoice_no,
-					},
-					customer: {
-						name: updatedInvoice.customer_name,
-						gstin: updatedInvoice.customer_gstin,
-						phone: updatedInvoice.customer_phone
-					},
-					items: updatedInvoice.item_snapshot_json,
-					paymentMode: updatedInvoice.payment_mode || paymentMode,
-					taxType: updatedInvoice.tax_type || taxType,
-					deliveryAddress: updatedInvoice.delivery_address || '',
-					vehicleNo: updatedInvoice.vehicle_no || '',
-				});
+			setLastInvoiceData({
+				invoice: {
+					...newInvoice,
+					invoice_no: newInvoice.gst_invoice_no,
+				},
+				customer: {
+					name: newInvoice.customer_name,
+					gstin: newInvoice.customer_gstin,
+					phone: newInvoice.customer_phone
+				},
+				items: newInvoice.item_snapshot_json,
+				paymentMode: newInvoice.payment_mode || paymentMode,
+				taxType: newInvoice.tax_type || taxType,
+				deliveryAddress: newInvoice.delivery_address || '',
+				vehicleNo: newInvoice.vehicle_no || '',
+			});
 
-				setSuccessMsg(`GST Invoice #${updatedInvoice.gst_invoice_no} updated successfully!`);
-				setEditingInvoice(null);
-				reset(emptyFormDefaults);
-				setSelectedCustomerId(null);
-			} else {
-				// CREATE new invoice via RPC
-				const { data: newInvoiceId, error: rpcError } = await supabase.rpc('create_gst_invoice', {
-					p_customer_name: data.customer_name,
-					p_customer_gstin: data.customer_gstin || null,
-					p_customer_phone: data.customer_phone || null,
-					p_item_snapshot_json: printItems,
-					p_tax_summary: taxSummary,
-					p_total_amount: totalTaxable + totalGst,
-					p_reference_sales_id: null,
-					p_tax_type: taxType,
-					p_delivery_address: data.customer_delivery_address || null,
-					p_payment_mode: paymentMode,
-					p_vehicle_no: data.vehicle_no || null,
-					p_bill_date: billDate,
-					p_eway_bill_no: data.eway_bill_no || null,
-				});
+			setSuccessMsg(`GST Invoice #${newInvoice.gst_invoice_no} generated successfully!`);
+			reset({
+				customer_name: '',
+				customer_gstin: '',
+				customer_phone: '',
+				customer_delivery_address: '',
+				eway_bill_no: '',
+				vehicle_no: '',
+				items: [{ product_name: '', hsn_code: '0000', gst_rate: 18, unit: 'nos', qty: 0, unit_price: 0, stock_id: '' }]
+			});
+			setSelectedCustomerId(null);
 
-				if (rpcError) throw rpcError;
-
-				const { data: newInvoice, error: fetchError } = await supabase
-					.from('gst_invoices')
-					.select('*')
-					.eq('id', newInvoiceId)
-					.single();
-
-				if (fetchError) throw fetchError;
-
-				setLastInvoiceData({
-					invoice: {
-						...newInvoice,
-						invoice_no: newInvoice.gst_invoice_no,
-					},
-					customer: {
-						name: newInvoice.customer_name,
-						gstin: newInvoice.customer_gstin,
-						phone: newInvoice.customer_phone
-					},
-					items: newInvoice.item_snapshot_json,
-					paymentMode: newInvoice.payment_mode || paymentMode,
-					taxType: newInvoice.tax_type || taxType,
-					deliveryAddress: newInvoice.delivery_address || '',
-					vehicleNo: newInvoice.vehicle_no || '',
-				});
-
-				setSuccessMsg(`GST Invoice #${newInvoice.gst_invoice_no} generated successfully!`);
-				reset(emptyFormDefaults);
-				setSelectedCustomerId(null);
-
-				// Deduct stock for new invoice
-				for (const item of data.items) {
-					if (item.stock_id) {
-						const stockItem = gstStock.find(s => s.id === item.stock_id);
-						if (stockItem) {
-							await supabase.from('gst_stock').update({
-								remaining_qty: stockItem.remaining_qty - item.qty
-							}).eq('id', item.stock_id);
-						}
+			// Deduct stock for new invoice
+			for (const item of data.items) {
+				if (item.stock_id) {
+					const stockItem = gstStock.find(s => s.id === item.stock_id);
+					if (stockItem) {
+						await supabase.from('gst_stock').update({
+							remaining_qty: stockItem.remaining_qty - item.qty
+						}).eq('id', item.stock_id);
 					}
 				}
-				fetchGstStock();
 			}
+			fetchGstStock();
 
 			// Persist delivery address back to partners table so it pre-fills next time
 			if (selectedCustomerId && data.customer_delivery_address) {
@@ -379,21 +299,10 @@ export default function GstBills() {
 					{/* Left: Bill Form */}
 					<div className="flex-1 min-w-0 space-y-6">
 
-				{editingInvoice && (
-					<div className="flex items-center justify-between bg-amber-50 border border-amber-300 rounded-lg px-4 py-3">
-						<span className="font-semibold text-amber-800">
-							Editing GST Invoice #{editingInvoice.gst_invoice_no} ₹ changes will overwrite the saved bill
-						</span>
-						<Button variant="outline" size="sm" onClick={() => { setEditingInvoice(null); reset(emptyFormDefaults); setSelectedCustomerId(null); setPaymentMode('Cash'); setTaxType('CGST_SGST'); setBillDate(new Date().toISOString().slice(0, 10)); setInclusiveGst(false); }}>
-							<X className="h-4 w-4 mr-1" /> Cancel Edit
-						</Button>
-					</div>
-				)}
-
 				<form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 					<Card>
 						<CardHeader>
-							<CardTitle>{editingInvoice ? `Edit Invoice #${editingInvoice.gst_invoice_no}` : 'Customer Details'}</CardTitle>
+							<CardTitle>Customer Details</CardTitle>
 						</CardHeader>
 						<CardContent className="pt-0">
 							<div className="grid gap-6 md:grid-cols-3">
@@ -642,7 +551,7 @@ export default function GstBills() {
 						)}
 						<Button size="lg" type="submit" disabled={loading}>
 							{loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-5 w-5" />}
-							{editingInvoice ? 'Update Invoice' : 'Generate GST Invoice'}
+							Generate GST Invoice
 						</Button>
 					</div>
 				</form>
@@ -650,7 +559,7 @@ export default function GstBills() {
 					</div>{/* closes flex-1 left column */}
 
 					{/* Right: Read-only Inventory Panel */}
-					<div className="w-72 shrink-0 sticky top-4">
+					<div className="w-72 shrink-0 sticky top-20">
 						<Card>
 							<CardHeader className="pb-2">
 								<CardTitle className="text-base">Available Stock</CardTitle>
