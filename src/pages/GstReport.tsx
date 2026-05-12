@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Download, Printer } from 'lucide-react';
+import { Loader2, Download, Printer, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
+import { InvoicePrint } from '@/components/InvoicePrint';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -39,6 +41,46 @@ export default function GstReport() {
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
 
+  const navigate = useNavigate();
+  const [gstInvoices, setGstInvoices] = useState<any[]>([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(true);
+  const [lastInvoiceData, setLastInvoiceData] = useState<any>(null);
+
+  useEffect(() => {
+    fetchInvoices();
+  }, []);
+
+  async function fetchInvoices() {
+    setLoadingInvoices(true);
+    try {
+      const { data, error } = await supabase
+        .from('gst_invoices')
+        .select('*')
+        .order('gst_invoice_no', { ascending: false });
+      if (!error && data) setGstInvoices(data);
+    } finally {
+      setLoadingInvoices(false);
+    }
+  }
+
+  function handlePrintOldInvoice(inv: any) {
+    setLastInvoiceData({
+      invoice: { ...inv, invoice_no: inv.gst_invoice_no },
+      customer: { name: inv.customer_name, gstin: inv.customer_gstin, phone: inv.customer_phone },
+      items: inv.item_snapshot_json,
+      paymentMode: inv.payment_mode || 'CASH',
+      taxType: inv.tax_type || 'CGST_SGST',
+      deliveryAddress: inv.delivery_address || '',
+      vehicleNo: inv.vehicle_no || '',
+    });
+    setTimeout(() => {
+      const originalTitle = document.title;
+      document.title = `GST_Invoice_GST-${inv.gst_invoice_no}`;
+      window.print();
+      document.title = originalTitle;
+    }, 100);
+  }
+
   const years = Array.from({ length: 8 }, (_, i) => 2023 + i);
 
   const fetchReport = async () => {
@@ -53,9 +95,9 @@ export default function GstReport() {
 
     const { data, error } = await supabase
       .from('gst_invoices')
-      .select('gst_invoice_no, created_at, customer_name, customer_gstin, tax_type, item_snapshot_json, tax_summary')
-      .gte('created_at', startStr)
-      .lt('created_at', endStr)
+      .select('gst_invoice_no, created_at, bill_date, customer_name, customer_gstin, tax_type, item_snapshot_json, tax_summary')
+      .gte('bill_date', startStr)
+      .lt('bill_date', endStr)
       .order('gst_invoice_no', { ascending: true });
 
     if (error || !data) {
@@ -82,7 +124,7 @@ export default function GstReport() {
 
         reportRows.push({
           invoiceNo: inv.gst_invoice_no,
-          date: format(new Date(inv.created_at), 'dd/MM/yyyy'),
+          date: format(new Date(inv.bill_date || inv.created_at), 'dd/MM/yyyy'),
           customerName: inv.customer_name || '',
           customerGstin: inv.customer_gstin || '',
           itemName: item.products?.name || item.product_name || '',
@@ -279,6 +321,65 @@ export default function GstReport() {
             </CardContent>
           </Card>
         )}
+
+        {/* GST Invoices Ledger */}
+        <Card>
+          <CardHeader>
+            <CardTitle>GST Invoices Ledger</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {loadingInvoices ? (
+              <div className="text-center py-4">Loading...</div>
+            ) : gstInvoices.length === 0 ? (
+              <div className="text-center py-8 text-slate-500">No GST Invoices generated yet.</div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice No / Date</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead className="text-right">Taxable</TableHead>
+                    <TableHead className="text-right">GST</TableHead>
+                    <TableHead className="text-right">Total Amount</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {gstInvoices.map((inv) => {
+                    const taxSum = inv.tax_summary || { total_taxable: 0, total_gst: 0 };
+                    return (
+                      <TableRow key={inv.id}>
+                        <TableCell>
+                          <div className="font-bold text-primary">GST-{inv.gst_invoice_no}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{inv.bill_date || inv.created_at?.slice(0, 10)}</div>
+                          {inv.eway_bill_no && <div className="text-xs text-slate-400 mt-0.5">Eway: {inv.eway_bill_no}</div>}
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-semibold">{inv.customer_name}</div>
+                          {inv.customer_gstin && <div className="text-xs text-slate-500">GSTIN: {inv.customer_gstin}</div>}
+                          {inv.vehicle_no && <div className="text-xs text-slate-400">Vehicle: {inv.vehicle_no}</div>}
+                        </TableCell>
+                        <TableCell className="text-right">₹{Number(taxSum.total_taxable).toFixed(2)}</TableCell>
+                        <TableCell className="text-right">₹{Number(taxSum.total_gst).toFixed(2)}</TableCell>
+                        <TableCell className="text-right font-bold">₹{Number(inv.total_amount).toFixed(2)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button variant="outline" size="sm" onClick={() => navigate('/gst-bills')}>
+                              <Pencil className="w-4 h-4 mr-1" /> Edit
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => handlePrintOldInvoice(inv)}>
+                              <Printer className="w-4 h-4 mr-1" /> Print
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Print view */}
@@ -336,6 +437,21 @@ export default function GstReport() {
           <p style={{ marginTop: '16px', fontSize: '10px', color: '#64748b', textAlign: 'right' }}>
             Generated on {format(new Date(), 'dd MMM yyyy, hh:mm a')} — Rudran Traders GST Management System
           </p>
+        </div>
+      )}
+
+      {lastInvoiceData && (
+        <div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
+          <InvoicePrint
+            invoice={lastInvoiceData.invoice}
+            items={lastInvoiceData.items}
+            customer={lastInvoiceData.customer}
+            paymentMode={lastInvoiceData.paymentMode}
+            taxType={lastInvoiceData.taxType}
+            deliveryAddress={lastInvoiceData.deliveryAddress}
+            ewayBillNo={lastInvoiceData.invoice?.eway_bill_no}
+            vehicleNo={lastInvoiceData.vehicleNo}
+          />
         </div>
       )}
     </>
