@@ -255,3 +255,34 @@ CREATE INDEX idx_gst_invoices_user_created_at
 
 CREATE INDEX idx_gst_invoices_reference_sales_id
     ON gst_invoices (reference_sales_id);
+
+-- GST Stock Table: Independent stock tracking for GST billing
+CREATE TABLE IF NOT EXISTS gst_stock (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID REFERENCES auth.users NOT NULL DEFAULT auth.uid(),
+    supplier_name TEXT NOT NULL,
+    supplier_gstin TEXT NOT NULL,
+    supplier_phone TEXT NOT NULL,
+    eway_bill_no TEXT,
+    delivery_address TEXT,
+    vehicle_no TEXT,
+    bill_date TEXT NOT NULL,
+    product_name TEXT NOT NULL,
+    hsn_code TEXT NOT NULL,
+    gst_rate NUMERIC NOT NULL,
+    unit TEXT NOT NULL,
+    qty NUMERIC NOT NULL,
+    unit_price NUMERIC NOT NULL,
+    remaining_qty NUMERIC NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Row Level Security for gst_stock
+ALTER TABLE gst_stock ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can manage their own gst_stock"
+    ON gst_stock FOR ALL
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_gst_stock_user ON gst_stock (user_id);
+CREATE INDEX IF NOT EXISTS idx_gst_stock_remaining ON gst_stock (user_id, remaining_qty);

@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Download, Printer, Pencil } from 'lucide-react';
+import { Loader2, Download, Printer, Pencil, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { InvoicePrint } from '@/components/InvoicePrint';
 
@@ -33,18 +33,68 @@ type ReportRow = {
   taxType: 'CGST_SGST' | 'IGST';
 };
 
+type PrintFields = {
+  eway_bill_no: string;
+  vehicle_no: string;
+  delivery_address: string;
+  payment_mode: string;
+  irn: string;
+  ack_no: string;
+  ack_date: string;
+  delivery_note: string;
+  reference_no: string;
+  other_references: string;
+  buyer_order_no: string;
+  buyer_order_date: string;
+  dispatch_doc_no: string;
+  delivery_note_date: string;
+  dispatched_through: string;
+  destination: string;
+  lr_rr_no: string;
+  terms_of_delivery: string;
+};
+
 export default function GstReport() {
   const currentDate = new Date();
-  const [month, setMonth] = useState(currentDate.getMonth() + 1); // 1-based
+  const [month, setMonth] = useState(currentDate.getMonth() + 1);
   const [year, setYear] = useState(currentDate.getFullYear());
   const [rows, setRows] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [generated, setGenerated] = useState(false);
 
-  const navigate = useNavigate();
   const [gstInvoices, setGstInvoices] = useState<any[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
   const [lastInvoiceData, setLastInvoiceData] = useState<any>(null);
+
+  // Edit popup state — only bill_date + eway_bill_no
+  const [editInvoice, setEditInvoice] = useState<any | null>(null);
+  const [editBillDate, setEditBillDate] = useState('');
+  const [editEwayBillNo, setEditEwayBillNo] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Pre-print popup state — temporary values, optionally saved
+  const [printDialogInv, setPrintDialogInv] = useState<any | null>(null);
+  const [printFields, setPrintFields] = useState<PrintFields>({
+    eway_bill_no: '',
+    vehicle_no: '',
+    delivery_address: '',
+    payment_mode: 'Cash',
+    irn: '',
+    ack_no: '',
+    ack_date: '',
+    delivery_note: '',
+    reference_no: '',
+    other_references: '',
+    buyer_order_no: '',
+    buyer_order_date: '',
+    dispatch_doc_no: '',
+    delivery_note_date: '',
+    dispatched_through: '',
+    destination: '',
+    lr_rr_no: '',
+    terms_of_delivery: '',
+  });
+  const [printSaving, setPrintSaving] = useState(false);
 
   useEffect(() => {
     fetchInvoices();
@@ -63,16 +113,113 @@ export default function GstReport() {
     }
   }
 
-  function handlePrintOldInvoice(inv: any) {
+  // ── Edit popup (date + eway bill no only) ───────────────────────────────────
+
+  function openEditPopup(inv: any) {
+    setEditBillDate(inv.bill_date || inv.created_at?.slice(0, 10) || '');
+    setEditEwayBillNo(inv.eway_bill_no || '');
+    setEditInvoice(inv);
+  }
+
+  async function handleSaveEdit() {
+    if (!editInvoice) return;
+    setEditSaving(true);
+    try {
+      const { error } = await supabase
+        .from('gst_invoices')
+        .update({
+          bill_date: editBillDate || null,
+          eway_bill_no: editEwayBillNo || null,
+        })
+        .eq('id', editInvoice.id);
+
+      if (error) throw error;
+      setEditInvoice(null);
+      fetchInvoices();
+    } catch (err: any) {
+      alert('Error saving: ' + err.message);
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  // ── Pre-print popup (temporary fields, not saved unless user chooses) ───────
+
+  function openPrintDialog(inv: any) {
+    setPrintFields({
+      eway_bill_no: inv.eway_bill_no || '',
+      vehicle_no: inv.vehicle_no || '',
+      delivery_address: inv.delivery_address || '',
+      payment_mode: inv.payment_mode || 'Cash',
+      irn: '',
+      ack_no: '',
+      ack_date: '',
+      delivery_note: '',
+      reference_no: '',
+      other_references: '',
+      buyer_order_no: '',
+      buyer_order_date: '',
+      dispatch_doc_no: '',
+      delivery_note_date: '',
+      dispatched_through: '',
+      destination: '',
+      lr_rr_no: '',
+      terms_of_delivery: '',
+    });
+    setPrintDialogInv(inv);
+  }
+
+  async function handlePrintWithFields(save: boolean) {
+    if (!printDialogInv) return;
+    if (save) {
+      setPrintSaving(true);
+      try {
+        const { error } = await supabase
+          .from('gst_invoices')
+          .update({
+            eway_bill_no: printFields.eway_bill_no || null,
+            vehicle_no: printFields.vehicle_no || null,
+            delivery_address: printFields.delivery_address || null,
+            payment_mode: printFields.payment_mode || null,
+          })
+          .eq('id', printDialogInv.id);
+        if (error) throw error;
+        fetchInvoices();
+      } catch (err: any) {
+        alert('Error saving: ' + err.message);
+        setPrintSaving(false);
+        return;
+      }
+      setPrintSaving(false);
+    }
+
+    const inv = printDialogInv;
     setLastInvoiceData({
-      invoice: { ...inv, invoice_no: inv.gst_invoice_no },
+      invoice: { ...inv, invoice_no: inv.gst_invoice_no, eway_bill_no: printFields.eway_bill_no },
       customer: { name: inv.customer_name, gstin: inv.customer_gstin, phone: inv.customer_phone },
       items: inv.item_snapshot_json,
-      paymentMode: inv.payment_mode || 'CASH',
+      paymentMode: printFields.payment_mode || 'Cash',
       taxType: inv.tax_type || 'CGST_SGST',
-      deliveryAddress: inv.delivery_address || '',
-      vehicleNo: inv.vehicle_no || '',
+      deliveryAddress: printFields.delivery_address || '',
+      vehicleNo: printFields.vehicle_no || '',
+      ewayBillNo: printFields.eway_bill_no || '',
+      irn: printFields.irn || '',
+      ackNo: printFields.ack_no || '',
+      ackDate: printFields.ack_date || '',
+      deliveryNote: printFields.delivery_note || '',
+      referenceNo: printFields.reference_no || '',
+      otherReferences: printFields.other_references || '',
+      buyerOrderNo: printFields.buyer_order_no || '',
+      buyerOrderDate: printFields.buyer_order_date || '',
+      dispatchDocNo: printFields.dispatch_doc_no || '',
+      deliveryNoteDate: printFields.delivery_note_date || '',
+      dispatchedThrough: printFields.dispatched_through || '',
+      destination: printFields.destination || '',
+      lrRrNo: printFields.lr_rr_no || '',
+      termsOfDelivery: printFields.terms_of_delivery || '',
     });
+    setPrintDialogInv(null);
+
     setTimeout(() => {
       const originalTitle = document.title;
       document.title = `GST_Invoice_GST-${inv.gst_invoice_no}`;
@@ -82,6 +229,8 @@ export default function GstReport() {
     }, 100);
   }
 
+  // ── Monthly report ──────────────────────────────────────────────────────────
+
   const years = Array.from({ length: 8 }, (_, i) => 2023 + i);
 
   const fetchReport = async () => {
@@ -89,7 +238,6 @@ export default function GstReport() {
     setGenerated(false);
 
     const startStr = `${year}-${String(month).padStart(2, '0')}-01`;
-    // Compute next month start
     const nextMonth = month === 12 ? 1 : month + 1;
     const nextYear = month === 12 ? year + 1 : year;
     const endStr = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
@@ -185,7 +333,7 @@ export default function GstReport() {
       ['', '', '', '', '', '', '', '', 'TOTAL', totals.taxable.toFixed(2), totals.cgst.toFixed(2), totals.sgst.toFixed(2), totals.igst.toFixed(2), totals.totalGst.toFixed(2), totals.total.toFixed(2)],
     ];
     const csv = csvRows.map(r => r.join(',')).join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -204,7 +352,7 @@ export default function GstReport() {
 
   return (
     <>
-      {/* Screen view */}
+      {/* ── Screen view ──────────────────────────────────────────────────────── */}
       <div className="space-y-6 print:hidden">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Monthly GST Report</h1>
@@ -246,7 +394,7 @@ export default function GstReport() {
                     <Download className="mr-2 h-4 w-4" /> Export CSV
                   </Button>
                   <Button variant="outline" onClick={handlePrint} className="h-10">
-                    <Printer className="mr-2 h-4 w-4" /> Print
+                    <Printer className="mr-2 h-4 w-4" /> Print Report
                   </Button>
                 </>
               )}
@@ -307,7 +455,6 @@ export default function GstReport() {
                           <TableCell className="text-right font-bold">₹{r.total.toFixed(2)}</TableCell>
                         </TableRow>
                       ))}
-                      {/* Summary Footer */}
                       <TableRow className="bg-slate-50 font-bold border-t-2 border-slate-300">
                         <TableCell colSpan={8} className="text-right pr-4 text-sm">TOTALS</TableCell>
                         <TableCell className="text-right">₹{totals.taxable.toFixed(2)}</TableCell>
@@ -354,7 +501,9 @@ export default function GstReport() {
                         <TableCell>
                           <div className="font-bold text-primary">GST-{inv.gst_invoice_no}</div>
                           <div className="text-xs text-slate-500 mt-0.5">{inv.bill_date || inv.created_at?.slice(0, 10)}</div>
-                          {inv.eway_bill_no && <div className="text-xs text-slate-400 mt-0.5">Eway: {inv.eway_bill_no}</div>}
+                          {inv.eway_bill_no && (
+                            <div className="text-xs text-slate-400 mt-0.5 font-mono">Eway: {inv.eway_bill_no}</div>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="font-semibold">{inv.customer_name}</div>
@@ -366,10 +515,10 @@ export default function GstReport() {
                         <TableCell className="text-right font-bold">₹{Number(inv.total_amount).toFixed(2)}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
-                            <Button variant="outline" size="sm" onClick={() => navigate('/gst-bills')}>
+                            <Button variant="outline" size="sm" onClick={() => openEditPopup(inv)}>
                               <Pencil className="w-4 h-4 mr-1" /> Edit
                             </Button>
-                            <Button variant="outline" size="sm" onClick={() => handlePrintOldInvoice(inv)}>
+                            <Button variant="outline" size="sm" onClick={() => openPrintDialog(inv)}>
                               <Printer className="w-4 h-4 mr-1" /> Print
                             </Button>
                           </div>
@@ -384,10 +533,9 @@ export default function GstReport() {
         </Card>
       </div>
 
-      {/* Print view */}
+      {/* ── Print view — monthly report ──────────────────────────────────────── */}
       {generated && rows.length > 0 && (
         <div className="hidden print:block p-6 font-sans text-black text-[11px]">
-          {/* Header */}
           <div className="text-center mb-4">
             <h1 className="text-xl font-extrabold uppercase tracking-wide">RUDRAN TRADERS</h1>
             <p className="text-[10px]">No : 337,377/A Nellikuppam Main Road Karamanikuppam, Cuddalore 607 105</p>
@@ -395,12 +543,11 @@ export default function GstReport() {
             <div className="border-t-2 border-black mt-2 mb-1"></div>
             <h2 className="text-base font-bold">Monthly GST Report — {MONTHS[month - 1]} {year}</h2>
           </div>
-
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px' }}>
             <thead>
               <tr style={{ background: '#f1f5f9' }}>
                 {['Inv No', 'Date', 'Customer', 'GSTIN', 'Item', 'HSN', 'Qty', 'Price', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'].map(h => (
-                  <th key={h} style={{ border: '1px solid #334155', padding: '4px 5px', textAlign: h === 'Qty' || h === 'Price' || h === 'Taxable' || h === 'CGST' || h === 'SGST' || h === 'IGST' || h === 'Total' ? 'right' : 'left' }}>
+                  <th key={h} style={{ border: '1px solid #334155', padding: '4px 5px', textAlign: ['Qty', 'Price', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total'].includes(h) ? 'right' : 'left' }}>
                     {h}
                   </th>
                 ))}
@@ -424,7 +571,6 @@ export default function GstReport() {
                   <td style={{ border: '1px solid #cbd5e1', padding: '3px 5px', textAlign: 'right', fontWeight: 700 }}>₹{r.total.toFixed(2)}</td>
                 </tr>
               ))}
-              {/* Totals row */}
               <tr style={{ background: '#f1f5f9', fontWeight: 700, borderTop: '2px solid #334155' }}>
                 <td colSpan={8} style={{ border: '1px solid #334155', padding: '4px 5px', textAlign: 'right' }}>TOTALS</td>
                 <td style={{ border: '1px solid #334155', padding: '4px 5px', textAlign: 'right' }}>₹{totals.taxable.toFixed(2)}</td>
@@ -435,13 +581,13 @@ export default function GstReport() {
               </tr>
             </tbody>
           </table>
-
           <p style={{ marginTop: '16px', fontSize: '10px', color: '#64748b', textAlign: 'right' }}>
             Generated on {format(new Date(), 'dd MMM yyyy, hh:mm a')} — Rudran Traders GST Management System
           </p>
         </div>
       )}
 
+      {/* ── Print view — single invoice ──────────────────────────────────────── */}
       {lastInvoiceData && (
         <div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
           <InvoicePrint
@@ -451,9 +597,214 @@ export default function GstReport() {
             paymentMode={lastInvoiceData.paymentMode}
             taxType={lastInvoiceData.taxType}
             deliveryAddress={lastInvoiceData.deliveryAddress}
-            ewayBillNo={lastInvoiceData.invoice?.eway_bill_no}
+            ewayBillNo={lastInvoiceData.ewayBillNo}
             vehicleNo={lastInvoiceData.vehicleNo}
+            irn={lastInvoiceData.irn}
+            ackNo={lastInvoiceData.ackNo}
+            ackDate={lastInvoiceData.ackDate}
+            deliveryNote={lastInvoiceData.deliveryNote}
+            referenceNo={lastInvoiceData.referenceNo}
+            otherReferences={lastInvoiceData.otherReferences}
+            buyerOrderNo={lastInvoiceData.buyerOrderNo}
+            buyerOrderDate={lastInvoiceData.buyerOrderDate}
+            dispatchDocNo={lastInvoiceData.dispatchDocNo}
+            deliveryNoteDate={lastInvoiceData.deliveryNoteDate}
+            dispatchedThrough={lastInvoiceData.dispatchedThrough}
+            destination={lastInvoiceData.destination}
+            lrRrNo={lastInvoiceData.lrRrNo}
+            termsOfDelivery={lastInvoiceData.termsOfDelivery}
           />
+        </div>
+      )}
+
+      {/* ── Edit Popup — Bill Date & Eway Bill No only ───────────────────────── */}
+      {editInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-sm mx-4 relative">
+            <div className="flex items-center justify-between p-5 border-b">
+              <div>
+                <h2 className="text-lg font-bold">Edit Invoice Details</h2>
+                <p className="text-sm text-slate-500">
+                  GST-{editInvoice.gst_invoice_no} · {editInvoice.customer_name}
+                </p>
+              </div>
+              <button onClick={() => setEditInvoice(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="space-y-1">
+                <Label>Bill Date</Label>
+                <Input
+                  type="date"
+                  value={editBillDate}
+                  onChange={e => setEditBillDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>E-way Bill No.</Label>
+                <Input
+                  value={editEwayBillNo}
+                  onChange={e => setEditEwayBillNo(e.target.value)}
+                  placeholder="Enter e-way bill number"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 p-5 border-t">
+              <Button variant="outline" onClick={() => setEditInvoice(null)}>Cancel</Button>
+              <Button onClick={handleSaveEdit} disabled={editSaving}>
+                {editSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Save
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Pre-Print Popup — temporary fields ──────────────────────────────── */}
+      {printDialogInv && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4 relative">
+            <div className="flex items-center justify-between p-5 border-b">
+              <div>
+                <h2 className="text-lg font-bold">Print Details</h2>
+                <p className="text-sm text-slate-500">
+                  GST-{printDialogInv.gst_invoice_no} · {printDialogInv.customer_name}
+                </p>
+              </div>
+              <button onClick={() => setPrintDialogInv(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 overflow-y-auto max-h-[70vh]">
+
+              {/* e-Invoice fields */}
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">e-Invoice</p>
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="space-y-1">
+                    <Label>IRN</Label>
+                    <Input value={printFields.irn} onChange={e => setPrintFields(f => ({ ...f, irn: e.target.value }))} placeholder="IRN number" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label>Ack No.</Label>
+                      <Input value={printFields.ack_no} onChange={e => setPrintFields(f => ({ ...f, ack_no: e.target.value }))} placeholder="Ack number" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Ack Date</Label>
+                      <Input value={printFields.ack_date} onChange={e => setPrintFields(f => ({ ...f, ack_date: e.target.value }))} placeholder="dd-mm-yyyy" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Shipment fields */}
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Shipment</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>E-way Bill No.</Label>
+                    <Input value={printFields.eway_bill_no} onChange={e => setPrintFields(f => ({ ...f, eway_bill_no: e.target.value }))} placeholder="Eway bill no." />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Vehicle No.</Label>
+                    <Input value={printFields.vehicle_no} onChange={e => setPrintFields(f => ({ ...f, vehicle_no: e.target.value }))} placeholder="TN32 AB 1234" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Bill of Lading / LR-RR No.</Label>
+                    <Input value={printFields.lr_rr_no} onChange={e => setPrintFields(f => ({ ...f, lr_rr_no: e.target.value }))} placeholder="LR/RR number" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Dispatched through</Label>
+                    <Input value={printFields.dispatched_through} onChange={e => setPrintFields(f => ({ ...f, dispatched_through: e.target.value }))} placeholder="Carrier / transporter" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Destination</Label>
+                    <Input value={printFields.destination} onChange={e => setPrintFields(f => ({ ...f, destination: e.target.value }))} placeholder="Destination city" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Terms of Delivery</Label>
+                    <Input value={printFields.terms_of_delivery} onChange={e => setPrintFields(f => ({ ...f, terms_of_delivery: e.target.value }))} placeholder="e.g. Ex-Works" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Order / Doc reference fields */}
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">References</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>Delivery Note</Label>
+                    <Input value={printFields.delivery_note} onChange={e => setPrintFields(f => ({ ...f, delivery_note: e.target.value }))} placeholder="Delivery note no." />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Delivery Note Date</Label>
+                    <Input value={printFields.delivery_note_date} onChange={e => setPrintFields(f => ({ ...f, delivery_note_date: e.target.value }))} placeholder="dd-mm-yyyy" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Reference No. &amp; Date</Label>
+                    <Input value={printFields.reference_no} onChange={e => setPrintFields(f => ({ ...f, reference_no: e.target.value }))} placeholder="Ref no. &amp; date" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Other References</Label>
+                    <Input value={printFields.other_references} onChange={e => setPrintFields(f => ({ ...f, other_references: e.target.value }))} placeholder="Other ref" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Buyer's Order No.</Label>
+                    <Input value={printFields.buyer_order_no} onChange={e => setPrintFields(f => ({ ...f, buyer_order_no: e.target.value }))} placeholder="PO number" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Buyer Order Dated</Label>
+                    <Input value={printFields.buyer_order_date} onChange={e => setPrintFields(f => ({ ...f, buyer_order_date: e.target.value }))} placeholder="dd-mm-yyyy" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Dispatch Doc No.</Label>
+                    <Input value={printFields.dispatch_doc_no} onChange={e => setPrintFields(f => ({ ...f, dispatch_doc_no: e.target.value }))} placeholder="Dispatch doc no." />
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment & delivery */}
+              <div>
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Payment &amp; Delivery</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>Payment Mode</Label>
+                    <select
+                      value={printFields.payment_mode}
+                      onChange={e => setPrintFields(f => ({ ...f, payment_mode: e.target.value }))}
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="UPI">UPI</option>
+                      <option value="NEFT">NEFT</option>
+                      <option value="RTGS">RTGS</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Delivery Address</Label>
+                    <Input value={printFields.delivery_address} onChange={e => setPrintFields(f => ({ ...f, delivery_address: e.target.value }))} placeholder="Full delivery address" />
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+            <div className="flex justify-end gap-3 p-5 border-t">
+              <Button variant="outline" onClick={() => setPrintDialogInv(null)}>Cancel</Button>
+              <Button variant="outline" onClick={() => handlePrintWithFields(false)} disabled={printSaving}>
+                <Printer className="mr-2 h-4 w-4" /> Print only
+              </Button>
+              <Button onClick={() => handlePrintWithFields(true)} disabled={printSaving}>
+                {printSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
+                Save & Print
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </>

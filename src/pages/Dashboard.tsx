@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Loader2, Trash2, X } from 'lucide-react';
+import { Loader2, X, Pencil } from 'lucide-react';
 
 const schema = z.object({
   product_id: z.string().min(1, "Product is required"),
@@ -30,6 +30,17 @@ type NewProductForm = {
 
 const emptyNewProduct: NewProductForm = { name: '', hsn_code: '', gst_rate: '18', unit: 'nos', dimensions: '' };
 
+type EditProductForm = {
+  id: string;
+  name: string;
+  hsn_code: string;
+  gst_rate: string;
+  unit: string;
+  dimensions: string;
+};
+
+const emptyEditProduct: EditProductForm = { id: '', name: '', hsn_code: '', gst_rate: '18', unit: 'nos', dimensions: '' };
+
 export default function Dashboard() {
   const [products, setProducts] = useState<Product[]>([]);
   const [variants, setVariants] = useState<StockVariant[]>([]);
@@ -39,6 +50,9 @@ export default function Dashboard() {
   const [newProduct, setNewProduct] = useState<NewProductForm>(emptyNewProduct);
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [inclusivePurchaseGst, setInclusivePurchaseGst] = useState(false);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [editProduct, setEditProduct] = useState<EditProductForm>(emptyEditProduct);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
@@ -111,34 +125,41 @@ export default function Dashboard() {
     setCreatingProduct(false);
   };
 
-  const handleDeleteProduct = async (productId: string, productName: string) => {
-    if (!confirm(`Are you sure you want to permanently delete "${productName}"? This cannot be undone.`)) return;
+  const openEditDialog = (p: Product) => {
+    setEditProduct({
+      id: p.id,
+      name: p.name,
+      hsn_code: p.hsn_code ?? '',
+      gst_rate: String(p.gst_rate ?? 18),
+      unit: p.unit ?? 'nos',
+      dimensions: p.dimensions ?? '',
+    });
+    setShowEditDialog(true);
+  };
 
-    const { count, error: checkError } = await supabase
-      .from('stock_ledger')
-      .select('id', { count: 'exact', head: true })
-      .eq('product_id', productId);
+  const handleUpdateProduct = async () => {
+    if (!editProduct.name.trim()) return;
+    setSavingEdit(true);
+    const { error } = await supabase
+      .from('products')
+      .update({
+        name: editProduct.name.trim(),
+        hsn_code: editProduct.hsn_code.trim() || '0000',
+        gst_rate: parseFloat(editProduct.gst_rate) || 18,
+        unit: editProduct.unit || 'nos',
+        dimensions: editProduct.dimensions.trim() || null,
+      })
+      .eq('id', editProduct.id);
 
-    if (checkError) {
-      alert('Error checking product history: ' + checkError.message);
-      return;
-    }
-
-    if (count && count > 0) {
-      if (!confirm(`"${productName}" has ${count} stock transaction(s) in history.\n\nClick OK to delete the product AND all its stock history permanently.`)) return;
-      const { error: ledgerError } = await supabase.from('stock_ledger').delete().eq('product_id', productId);
-      if (ledgerError) {
-        alert('Error deleting stock history: ' + ledgerError.message);
-        return;
-      }
-    }
-
-    const { error } = await supabase.from('products').delete().eq('id', productId);
     if (error) {
-      alert('Error deleting product: ' + error.message);
+      alert('Error updating product: ' + error.message);
     } else {
-      fetchProducts();
+      await fetchProducts();
+      await refreshVariants();
+      setShowEditDialog(false);
+      setEditProduct(emptyEditProduct);
     }
+    setSavingEdit(false);
   };
 
   const onSubmit = async (data: FormData) => {
@@ -327,10 +348,13 @@ export default function Dashboard() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleDeleteProduct(v.productId, v.productName)}
-                          title="Delete product and all its stock"
+                          onClick={() => {
+                            const p = products.find(pr => pr.id === v.productId);
+                            if (p) openEditDialog(p);
+                          }}
+                          title="Edit product details"
                         >
-                          <Trash2 className="h-4 w-4 text-red-500" />
+                          <Pencil className="h-4 w-4" />
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -341,6 +365,57 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Edit Product Dialog (overlay) */}
+      {showEditDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-md p-6 relative">
+            <button onClick={() => { setShowEditDialog(false); setEditProduct(emptyEditProduct); }} className="absolute top-3 right-3 text-slate-400 hover:text-slate-600">
+              <X className="h-5 w-5" />
+            </button>
+            <h2 className="text-lg font-bold mb-4">Edit Product</h2>
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <Label>Product Name *</Label>
+                <Input value={editProduct.name} onChange={e => setEditProduct(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Cement, Steel TMT Bar" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label>HSN Code *</Label>
+                  <Input value={editProduct.hsn_code} onChange={e => setEditProduct(p => ({ ...p, hsn_code: e.target.value }))} placeholder="e.g. 25232930" />
+                </div>
+                <div className="space-y-1">
+                  <Label>GST Rate (%)</Label>
+                  <Input type="number" value={editProduct.gst_rate} onChange={e => setEditProduct(p => ({ ...p, gst_rate: e.target.value }))} placeholder="18" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <Label>Unit</Label>
+                  <select
+                    value={editProduct.unit}
+                    onChange={e => setEditProduct(p => ({ ...p, unit: e.target.value }))}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  >
+                    {UNIT_OPTIONS.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <Label>Dimensions (mm)</Label>
+                  <Input value={editProduct.dimensions} onChange={e => setEditProduct(p => ({ ...p, dimensions: e.target.value }))} placeholder="e.g. 8mm, 10mm x 12m" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => { setShowEditDialog(false); setEditProduct(emptyEditProduct); }}>Cancel</Button>
+                <Button onClick={handleUpdateProduct} disabled={savingEdit || !editProduct.name.trim()}>
+                  {savingEdit ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Save Changes
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Product Creation Dialog (overlay) */}
       {showProductDialog && (

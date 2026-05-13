@@ -11,6 +11,21 @@ type InvoicePrintProps = {
 	deliveryAddress?: string;
 	ewayBillNo?: string;
 	vehicleNo?: string;
+	// Temporary print-time fields
+	irn?: string;
+	ackNo?: string;
+	ackDate?: string;
+	deliveryNote?: string;
+	referenceNo?: string;
+	otherReferences?: string;
+	buyerOrderNo?: string;
+	buyerOrderDate?: string;
+	dispatchDocNo?: string;
+	deliveryNoteDate?: string;
+	dispatchedThrough?: string;
+	destination?: string;
+	lrRrNo?: string;
+	termsOfDelivery?: string;
 };
 
 function thStyle(overrides: React.CSSProperties = {}): React.CSSProperties {
@@ -21,7 +36,7 @@ function tdStyle(overrides: React.CSSProperties = {}): React.CSSProperties {
   return { border: '1px solid #000', padding: '4px 6px', verticalAlign: 'top', ...overrides };
 }
 
-export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress, ewayBillNo, vehicleNo }, ref) => {
+export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(({ invoice, items, customer, paymentMode, taxType = 'CGST_SGST', deliveryAddress, ewayBillNo, vehicleNo, irn, ackNo, ackDate, deliveryNote, referenceNo, otherReferences, buyerOrderNo, buyerOrderDate, dispatchDocNo, deliveryNoteDate, dispatchedThrough, destination, lrRrNo, termsOfDelivery }, ref) => {
 	if (!invoice) return null;
 
 	const validTotalGst = Number(invoice.total_gst ?? invoice.tax_summary?.total_gst ?? 0);
@@ -88,10 +103,10 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
           {/* ══ SECTION 2: IRN / Ack row ══ */}
           <tr>
             <td colSpan={2} style={{ borderBottom: '1px solid #000', padding: '3px 8px', fontSize: '10px' }}>
-              <div>IRN : <span style={{ letterSpacing: '0.5px' }}>{''}</span></div>
+              <div>IRN : <span style={{ letterSpacing: '0.5px' }}>{irn || ''}</span></div>
               <div style={{ display: 'flex', gap: '40px', marginTop: '2px' }}>
-                <span>Ack No. : {''}</span>
-                <span>Ack Date : {''}</span>
+                <span>Ack No. : {ackNo || ''}</span>
+                <span>Ack Date : {ackDate || ''}</span>
               </div>
             </td>
           </tr>
@@ -161,7 +176,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Delivery Note</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{deliveryNote || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Mode/Terms of Payment</div>
@@ -171,47 +186,47 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Reference No. &amp; Date</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{referenceNo || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Other References</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{otherReferences || <>&nbsp;</>}</div>
                     </td>
                   </tr>
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Buyer's Order No.</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{buyerOrderNo || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Dated</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{buyerOrderDate || <>&nbsp;</>}</div>
                     </td>
                   </tr>
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Dispatch Doc No.</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{dispatchDocNo || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Delivery Note Date</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{deliveryNoteDate || <>&nbsp;</>}</div>
                     </td>
                   </tr>
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Dispatched through</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{dispatchedThrough || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Destination</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{destination || <>&nbsp;</>}</div>
                     </td>
                   </tr>
                   <tr>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Bill of Lading/LR-RR No.</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{lrRrNo || <>&nbsp;</>}</div>
                     </td>
                     <td style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Motor Vehicle No.</div>
@@ -221,7 +236,7 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
                   <tr>
                     <td colSpan={2} style={{ border: '1px solid #000', padding: '4px 6px' }}>
                       <div style={{ fontSize: '9px', color: '#555' }}>Terms of Delivery</div>
-                      <div>&nbsp;</div>
+                      <div style={{ fontWeight: 'bold' }}>{termsOfDelivery || <>&nbsp;</>}</div>
                     </td>
                   </tr>
                 </tbody>

@@ -9,6 +9,7 @@ import Dashboard from '@/pages/Dashboard';
 import Billing from '@/pages/Billing';
 import SalesBills from '@/pages/SalesBills';
 import GstBills from '@/pages/GstBills';
+import GstStockIn from '@/pages/GstStockIn';
 import GstReport from '@/pages/GstReport';
 import Login from '@/pages/Login';
 
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/billing" element={<Billing />} />
           <Route path="/bills" element={<SalesBills />} />
           <Route path="/gst-bills" element={<GstBills />} />
+          <Route path="/gst-stock" element={<GstStockIn />} />
           <Route path="/gst-report" element={<GstReport />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

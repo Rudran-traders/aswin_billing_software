@@ -67,6 +67,7 @@ export default function Layout() {
     { href: '/', label: 'Buy (Stock IN)', icon: LayoutDashboard },
     { href: '/billing', label: 'Sell (Invoice)', icon: Receipt },
     { href: '/bills', label: 'Sales Bills', icon: FileBarChart },
+    { href: '/gst-stock', label: 'GST Stock In', icon: Package },
     { href: '/gst-bills', label: 'GST Bills', icon: FileText },
     { href: '/gst-report', label: 'GST Report', icon: BarChart3 },
   ];

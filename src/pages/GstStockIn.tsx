@@ -122,20 +122,24 @@ export default function GstStockIn() {
       if (!user) throw new Error("Not logged in");
 
       // Pre-check eway_bill_no uniqueness for this user
-      const { data: existing } = await supabase
+      const { data: existingRows } = await supabase
         .from('gst_stock')
         .select('id')
-        .eq('user_id', user.id)
         .eq('eway_bill_no', data.eway_bill_no)
-        .maybeSingle();
+        .limit(1);
 
-      if (existing) {
+      if (existingRows && existingRows.length > 0) {
         setEwayError(`E-way Bill No. "${data.eway_bill_no}" already exists. Each bill must have a unique eway number.`);
         setLoading(false);
         return;
       }
 
-      const bill_group_id = crypto.randomUUID();
+      const bill_group_id = typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+            const r = Math.random() * 16 | 0;
+            return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+          });
 
       const rows = data.items.map(item => ({
         user_id: user.id,
@@ -157,13 +161,20 @@ export default function GstStockIn() {
       }));
 
       const { error } = await supabase.from('gst_stock').insert(rows);
-      if (error) throw error;
+      if (error) {
+        if (error.message?.includes('idx_gst_stock_eway_unique') || error.code === '23505') {
+          setEwayError(`E-way Bill No. "${data.eway_bill_no}" already exists. Each bill must have a unique eway number.`);
+          setLoading(false);
+          return;
+        }
+        throw new Error(error.message || error.details || JSON.stringify(error));
+      }
 
       setSuccessMsg(`GST Stock bill added — ${rows.length} product${rows.length > 1 ? 's' : ''} recorded.`);
       reset(getDefaultValues());
       fetchStockEntries().catch(console.error);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : JSON.stringify(err);
       alert('Error adding GST stock: ' + msg);
     } finally {
       setLoading(false);
