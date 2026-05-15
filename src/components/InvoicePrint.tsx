@@ -118,13 +118,13 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
 
               {/* Seller block */}
               <div style={{ padding: '6px 8px', borderBottom: '1px solid #000' }}>
-                <div style={{ fontWeight: 'bold', fontSize: '12px' }}>RUDRAN TRADERS</div>
-                <div>No. 337,377/A Nellikuppam Main Road, Karamanikuppam</div>
-                <div>Cuddalore District, Tamil Nadu - 607105</div>
-                <div>GSTIN/UIN : <strong>33MDCPS8294P1ZD</strong></div>
+                <div style={{ fontWeight: 'bold', fontSize: '12px' }}>ASWIN ASSOCIATES</div>
+                <div>19, Abdul Kalam Nagar, Karamanikuppam, Nellikuppam, Cuddalore</div>
+                <div>Tamil Nadu - 607109</div>
+                <div>GSTIN/UIN : <strong>33CMBPC7845Q1ZO</strong></div>
                 <div>State Name : Tamil Nadu, Code : 33</div>
-                <div>Mob No. : 7395818283</div>
-                <div>E-Mail : rudrantraders46@gmail.com</div>
+                <div>Mob No. : 9095229609 / +91 63825 97244</div>
+                <div>E-Mail : aswinassociates75@gmail.com</div>
               </div>
 
               {/* Consignee block — always same as buyer */}
@@ -403,11 +403,11 @@ export const InvoicePrint = React.forwardRef<HTMLDivElement, InvoicePrintProps>(
           <tr>
             <td style={{ borderRight: '1px solid #000', borderBottom: '1px solid #000', padding: '8px', verticalAlign: 'top', width: '60%' }}>
               <div style={{ fontWeight: 'bold', marginBottom: '4px' }}>Company's Bank Details</div>
-              <div>Bank Name : HDFC Bank &nbsp;&nbsp; A/c No : 50200107924580</div>
-              <div>Branch &amp; IFS Code : Cuddalore / HDFC0001060</div>
+              <div>Bank Name : Indian Bank &nbsp;&nbsp; A/c No : 7784195858</div>
+              <div>Branch &amp; IFS Code : Semmandalam Branch, Cuddalore / IDIB000S253</div>
             </td>
             <td style={{ borderBottom: '1px solid #000', padding: '8px', verticalAlign: 'top', textAlign: 'right' }}>
-              <div style={{ fontWeight: 'bold' }}>for RUDRAN TRADERS</div>
+              <div style={{ fontWeight: 'bold' }}>for ASWIN ASSOCIATES</div>
               <div style={{ marginTop: '32px', fontSize: '10px', borderTop: '1px solid #000', paddingTop: '4px', display: 'inline-block' }}>
                 Authorised Signatory
               </div>

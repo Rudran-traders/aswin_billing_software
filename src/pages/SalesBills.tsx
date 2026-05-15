@@ -491,9 +491,9 @@ export default function SalesBills() {
 				<div className="hidden print:block absolute top-0 left-0 w-full min-h-full bg-white z-[9999] m-0 p-0">
 					<div className="p-8 font-sans text-black" style={{ fontSize: '13px' }}>
 						<div className="text-center mb-6">
-							<h1 className="text-2xl font-extrabold uppercase">RUDRAN TRADERS</h1>
-							<p className="text-xs uppercase">No : 337,377/A Nellikuppam Main Road Karamanikuppam, Cuddalore 607 105</p>
-							<p className="text-xs mt-1">Phone: 7395818283 | Email: rudrantraders46@gmail.com | GST: 33MDCPS8294P1ZD</p>
+							<h1 className="text-2xl font-extrabold uppercase">ASWIN ASSOCIATES</h1>
+							<p className="text-xs uppercase">19, Abdul Kalam Nagar, Karamanikuppam, Nellikuppam, Cuddalore 607109</p>
+							<p className="text-xs mt-1">Phone: 9095229609 / +91 63825 97244 | Email: aswinassociates75@gmail.com | GST: 33CMBPC7845Q1ZO</p>
 							<div className="border-t-2 border-black mt-3 mb-2"></div>
 							<h2 className="text-lg font-bold">Daily Sales Report — {format(new Date(reportDate + 'T00:00:00'), 'dd MMM yyyy')}</h2>
 						</div>

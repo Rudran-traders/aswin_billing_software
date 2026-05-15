@@ -46,7 +46,7 @@ export default function Login() {
 							Sign in
 						</CardTitle>
 						<CardDescription>
-							Enter your email and password to access RUDRAN TRADERS
+							Enter your email and password to access ASWIN ASSOCIATES
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">

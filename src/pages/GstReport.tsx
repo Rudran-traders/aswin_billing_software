@@ -537,9 +537,9 @@ export default function GstReport() {
       {generated && rows.length > 0 && (
         <div className="hidden print:block p-6 font-sans text-black text-[11px]">
           <div className="text-center mb-4">
-            <h1 className="text-xl font-extrabold uppercase tracking-wide">RUDRAN TRADERS</h1>
-            <p className="text-[10px]">No : 337,377/A Nellikuppam Main Road Karamanikuppam, Cuddalore 607 105</p>
-            <p className="text-[10px]">Phone: 7395818283 | Email: rudrantraders46@gmail.com | GST: 33MDCPS8294P1ZD</p>
+            <h1 className="text-xl font-extrabold uppercase tracking-wide">ASWIN ASSOCIATES</h1>
+            <p className="text-[10px]">19, Abdul Kalam Nagar, Karamanikuppam, Nellikuppam, Cuddalore 607109</p>
+            <p className="text-[10px]">Phone: 9095229609 / +91 63825 97244 | Email: aswinassociates75@gmail.com | GST: 33CMBPC7845Q1ZO</p>
             <div className="border-t-2 border-black mt-2 mb-1"></div>
             <h2 className="text-base font-bold">Monthly GST Report — {MONTHS[month - 1]} {year}</h2>
           </div>
@@ -582,7 +582,7 @@ export default function GstReport() {
             </tbody>
           </table>
           <p style={{ marginTop: '16px', fontSize: '10px', color: '#64748b', textAlign: 'right' }}>
-            Generated on {format(new Date(), 'dd MMM yyyy, hh:mm a')} — Rudran Traders GST Management System
+            Generated on {format(new Date(), 'dd MMM yyyy, hh:mm a')} — Aswin Associates GST Management System
           </p>
         </div>
       )}

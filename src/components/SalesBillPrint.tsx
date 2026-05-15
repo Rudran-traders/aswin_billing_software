@@ -21,14 +21,14 @@ export const SalesBillPrint = React.forwardRef<HTMLDivElement, SalesBillPrintPro
 			{/* Header Section */}
 			<div className="text-center mb-2">
 				<h1 className="text-xl font-extrabold uppercase mb-1">
-					RUDRAN TRADERS
+					ASWIN ASSOCIATES
 				</h1>
 				<p className="text-[10px] uppercase font-medium">
-					No : 337,377/A Nellikuppam Main Road Karamanikuppam , Cuddalore 607 105.
+					19, Abdul Kalam Nagar, Karamanikuppam, Nellikuppam, Cuddalore 607109.
 				</p>
-				<p className="font-bold text-[10px] mt-1">Phone : 7395818283</p>
-				<p className="font-bold text-[10px]">Email : rudrantraders46@gmail.com</p>
-				<p className="font-bold text-[10px]">GST No. 33MDCPS8294P1ZD</p>
+				<p className="font-bold text-[10px] mt-1">Phone : 9095229609 / +91 63825 97244</p>
+				<p className="font-bold text-[10px]">Email : aswinassociates75@gmail.com</p>
+				<p className="font-bold text-[10px]">GST No. 33CMBPC7845Q1ZO</p>
 			</div>
 
 			<div className="border-t border-dashed border-black my-1"></div>
