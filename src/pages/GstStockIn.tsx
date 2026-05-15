@@ -79,7 +79,6 @@ function getDefaultValues(): GstStockForm {
 export default function GstStockIn() {
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
-  const [ewayError, setEwayError] = useState('');
   const [stockEntries, setStockEntries] = useState<GstStockEntry[]>([]);
   const [loadingList, setLoadingList] = useState(true);
 
@@ -115,24 +114,11 @@ export default function GstStockIn() {
   const onSubmit = async (data: GstStockForm) => {
     setLoading(true);
     setSuccessMsg('');
-    setEwayError('');
+
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not logged in");
-
-      // Pre-check eway_bill_no uniqueness for this user
-      const { data: existingRows } = await supabase
-        .from('gst_stock')
-        .select('id')
-        .eq('eway_bill_no', data.eway_bill_no)
-        .limit(1);
-
-      if (existingRows && existingRows.length > 0) {
-        setEwayError(`E-way Bill No. "${data.eway_bill_no}" already exists. Each bill must have a unique eway number.`);
-        setLoading(false);
-        return;
-      }
 
       const bill_group_id = typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
@@ -162,11 +148,6 @@ export default function GstStockIn() {
 
       const { error } = await supabase.from('gst_stock').insert(rows);
       if (error) {
-        if (error.message?.includes('idx_gst_stock_eway_unique') || error.code === '23505') {
-          setEwayError(`E-way Bill No. "${data.eway_bill_no}" already exists. Each bill must have a unique eway number.`);
-          setLoading(false);
-          return;
-        }
         throw new Error(error.message || error.details || JSON.stringify(error));
       }
 
@@ -220,7 +201,7 @@ export default function GstStockIn() {
                 <Label>E-way Bill No. *</Label>
                 <Input {...register('eway_bill_no')} placeholder="Enter E-way Bill No." />
                 {errors.eway_bill_no && <p className="text-sm text-red-500">{errors.eway_bill_no.message}</p>}
-                {ewayError && <p className="text-sm text-red-500">{ewayError}</p>}
+
               </div>
               <div className="space-y-2">
                 <Label>Delivery Address</Label>
